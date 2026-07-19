@@ -1,0 +1,18 @@
+{
+  "name": "Kona LadeRechner",
+  "short_name": "Kona Laden",
+  "description": "Offline-faehiger Rechner fuer Reichweite, Ladezeit, PV-Mix und Benzinvergleich.",
+  "start_url": ".",
+  "display": "standalone",
+  "background_color": "#f4f7f4",
+  "theme_color": "#126c74",
+  "lang": "de-DE",
+  "icons": [
+    {
+      "src": "icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
