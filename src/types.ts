@@ -1,7 +1,8 @@
 export type ChargeLocation = 'home' | 'away';
 export type ThemeMode = 'light' | 'dark' | 'system';
-export type TargetSoc = 50 | 80 | 90 | 100;
+export type TargetSoc = 30 | 40 | 50 | 60 | 70 | 80 | 90 | 100;
 export type QuickEnergyBasis = 'battery' | 'source';
+export type QuickCalculatorMode = 'energy' | 'time' | 'distance';
 
 export interface ChargerSettings {
   batteryCapacityKwh: number;
@@ -31,11 +32,15 @@ export interface ChargeSession {
   useDcCurve: boolean;
   plannedHours: number;
   plannedMinutes: number;
+  selectedTargetSocPercent: TargetSoc;
 }
 
 export interface QuickCalculatorState {
+  mode: QuickCalculatorMode;
   energyKwh: number;
   basis: QuickEnergyBasis;
+  timeMinutes: number;
+  distanceKm: number;
 }
 
 export interface AppState {
@@ -74,6 +79,7 @@ export interface TimedChargeResult {
 }
 
 export interface QuickCalculatorResult {
+  mode: QuickCalculatorMode;
   batteryEnergyKwh: number;
   sourceEnergyKwh: number;
   addedRangeKm: number;

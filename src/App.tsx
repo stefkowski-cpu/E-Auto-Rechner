@@ -15,19 +15,20 @@ import { useEffect, useMemo, useState } from 'react';
 import {
   calculateAllTargetCharges,
   calculateQuick,
+  calculateQuickByDistance,
+  calculateQuickByTime,
   calculateTimedCharge,
   kwhToPercent,
   percentToKwh,
-  pvGridMixedPrice,
   rangeFromEnergy,
   resolvePrice,
   roundTo,
 } from './domain/calculations';
-import { consumptionOptions, publicPowerOptions, pvShareOptions } from './domain/defaults';
+import { consumptionOptions, publicPowerOptions, pvShareOptions, targetSocOptions } from './domain/defaults';
 import { formatCurrency, formatHours, formatKwh, formatPercent, formatPricePerKwh } from './domain/formatting';
 import { resetStoredState, saveState, loadState } from './domain/storage';
 import { validateState } from './domain/validation';
-import type { AppState, ChargeLocation, QuickEnergyBasis } from './types';
+import type { AppState, ChargeLocation, QuickCalculatorMode, QuickEnergyBasis, TargetSoc } from './types';
 
 type BeforeInstallPromptEvent = Event & {
   prompt: () => Promise<void>;
@@ -73,6 +74,34 @@ const Input = ({
   </label>
 );
 
+const Select = ({
+  label,
+  value,
+  onChange,
+  options,
+  suffix,
+}: {
+  label: string;
+  value: number;
+  onChange: (value: number) => void;
+  options: number[];
+  suffix?: string;
+}) => (
+  <label className="field">
+    <span>{label}</span>
+    <span className="input-wrap">
+      <select value={value} onChange={(event) => onChange(numberFromInput(event.target.value))}>
+        {options.map((option) => (
+          <option key={option} value={option}>
+            {option}
+            {suffix ? ` ${suffix}` : ''}
+          </option>
+        ))}
+      </select>
+    </span>
+  </label>
+);
+
 const Result = ({ label, value }: { label: string; value: string }) => (
   <div className="result">
     <span>{label}</span>
@@ -106,6 +135,7 @@ export const App = () => {
       ),
     [settings, session, selectedPower],
   );
+  const selectedTarget = targetResults.find((result) => result.targetSocPercent === session.selectedTargetSocPercent) ?? targetResults[0];
   const timedResult = useMemo(
     () =>
       calculateTimedCharge(
@@ -121,8 +151,24 @@ export const App = () => {
     [settings, session, selectedPower],
   );
   const quickResult = useMemo(
-    () => calculateQuick(state.quick.energyKwh, state.quick.basis, settings, session.homePvSharePercent, session.publicPowerKw),
-    [settings, session.homePvSharePercent, session.publicPowerKw, state.quick],
+    () => {
+      if (state.quick.mode === 'time') {
+        return calculateQuickByTime(
+          state.quick.timeMinutes,
+          selectedPower,
+          settings,
+          session.location,
+          session.homePvSharePercent,
+        );
+      }
+
+      if (state.quick.mode === 'distance') {
+        return calculateQuickByDistance(state.quick.distanceKm, settings, session.homePvSharePercent, session.publicPowerKw);
+      }
+
+      return calculateQuick(state.quick.energyKwh, state.quick.basis, settings, session.homePvSharePercent, session.publicPowerKw);
+    },
+    [settings, session.homePvSharePercent, session.location, session.publicPowerKw, selectedPower, state.quick],
   );
   const priceComparison = useMemo(
     () => calculateQuick(10, 'source', settings, session.homePvSharePercent, session.publicPowerKw),
@@ -230,6 +276,7 @@ export const App = () => {
   const installApp = async () => {
     if (!installPrompt) {
       setInstallStatus('Im Browser-Menue installierbar');
+      window.alert('Das Steckersymbol steht fuer die PWA-Installation. Dieser Browser zeigt aktuell keinen direkten Installationsdialog an; pruefe das Browser-Menue.');
       return;
     }
     await installPrompt.prompt();
@@ -242,6 +289,7 @@ export const App = () => {
     electricityCostPer100Km: (session.consumptionKwh100Km * currentPrice) / (session.location === 'home' ? settings.homeEfficiencyPercent : settings.dcEfficiencyPercent) * 100,
     petrolCostPer100Km: settings.petrolConsumptionL100Km * settings.petrolPricePerLiter,
   };
+  const savingPer100Km = roundTo(fuel.petrolCostPer100Km - fuel.electricityCostPer100Km, 2);
 
   return (
     <main className="app-shell">
@@ -294,18 +342,21 @@ export const App = () => {
           </small>
         </article>
         <article className="metric">
-          <span>Aktiver Strompreis</span>
-          <strong>{formatPricePerKwh(currentPrice)}</strong>
+          <span>Kona / 100 km</span>
+          <strong>{formatCurrency(fuel.electricityCostPer100Km)}</strong>
           <small>
-            Zuhause-Mix aktuell: {formatPricePerKwh(pvGridMixedPrice(settings.homeGridPricePerKwh, settings.pvPricePerKwh, session.homePvSharePercent))}
+            bei {formatPricePerKwh(currentPrice)} und {session.consumptionKwh100Km.toLocaleString('de-DE')} kWh/100 km
           </small>
         </article>
         <article className="metric">
-          <span>10 kWh Vergleich</span>
-          <strong>{formatCurrency(priceComparison.homeMixedCostEuro)}</strong>
-          <small>PV-Mix zuhause gegen {formatCurrency(priceComparison.publicCostEuro)} unterwegs</small>
+          <span>Verbrenner / 100 km</span>
+          <strong>{formatCurrency(fuel.petrolCostPer100Km)}</strong>
+          <small>Ersparnis Kona: {formatCurrency(savingPer100Km)} je 100 km</small>
         </article>
       </section>
+      <p className="toolbar-note">
+        <PlugZap aria-hidden="true" /> PWA/Offline: {installStatus}. Das Steckersymbol startet die Installation, wenn der Browser sie anbietet.
+      </p>
 
       <div className="content-grid">
         <section className="panel charger-panel">
@@ -421,27 +472,30 @@ export const App = () => {
             <Gauge aria-hidden="true" />
             <h2>Ziel-Ladezustaende</h2>
           </div>
-          <div className="target-results">
-            {targetResults.map((result) => (
-              <article key={result.targetSocPercent} className={`target-card target-${result.targetSocPercent}`}>
-                <header>
-                  <span>{result.label}</span>
-                  <strong>{result.targetSocPercent} %</strong>
-                </header>
-                {result.status === 'reached' ? <p className="status">bereits erreicht</p> : null}
-                <div className="result-grid compact">
-                  <Result label="Zielenergie" value={formatKwh(result.targetEnergyKwh)} />
-                  <Result label="Akku-Bedarf" value={formatKwh(result.batteryEnergyNeededKwh)} />
-                  <Result label="Bezogene Energie" value={formatKwh(result.sourceEnergyKwh)} />
-                  <Result label="Dauer" value={formatHours(result.durationHours)} />
-                  <Result label="Zusatzreichweite" value={`${result.addedRangeKm.toLocaleString('de-DE')} km`} />
-                  <Result label="Gesamtreichweite" value={`${result.totalRangeKm.toLocaleString('de-DE')} km`} />
-                  <Result label="Kosten" value={formatCurrency(result.costEuro)} />
-                  <Result label="Kosten/km" value={formatCurrency(result.costPerAddedKm)} />
-                </div>
-              </article>
-            ))}
-          </div>
+          <Select
+            label="Ziel-Ladezustand"
+            value={session.selectedTargetSocPercent}
+            suffix="%"
+            options={targetSocOptions}
+            onChange={(value) => patchSession({ selectedTargetSocPercent: value as TargetSoc })}
+          />
+          <article className={`target-card target-${selectedTarget.targetSocPercent}`}>
+            <header>
+              <span>{selectedTarget.label}</span>
+              <strong>{selectedTarget.targetSocPercent} %</strong>
+            </header>
+            {selectedTarget.status === 'reached' ? <p className="status">bereits erreicht</p> : null}
+            <div className="result-grid compact">
+              <Result label="Zielenergie" value={formatKwh(selectedTarget.targetEnergyKwh)} />
+              <Result label="Akku-Bedarf" value={formatKwh(selectedTarget.batteryEnergyNeededKwh)} />
+              <Result label="Bezogene Energie" value={formatKwh(selectedTarget.sourceEnergyKwh)} />
+              <Result label="Dauer" value={formatHours(selectedTarget.durationHours)} />
+              <Result label="Zusatzreichweite" value={`${selectedTarget.addedRangeKm.toLocaleString('de-DE')} km`} />
+              <Result label="Gesamtreichweite" value={`${selectedTarget.totalRangeKm.toLocaleString('de-DE')} km`} />
+              <Result label="Kosten" value={formatCurrency(selectedTarget.costEuro)} />
+              <Result label="Kosten/km" value={formatCurrency(selectedTarget.costPerAddedKm)} />
+            </div>
+          </article>
         </section>
 
         <section className="panel">
@@ -468,20 +522,37 @@ export const App = () => {
             <Zap aria-hidden="true" />
             <h2>Schnellrechner</h2>
           </div>
-          <div className="dual-fields">
-            <Input label="Geladene Energiemenge" value={state.quick.energyKwh} min={0} max={200} step={0.1} suffix="kWh" onChange={(value) => patchQuick({ energyKwh: value })} />
-            <label className="field">
-              <span>Bezugsart</span>
-              <span className="choice-row">
-                {(['source', 'battery'] as QuickEnergyBasis[]).map((basis) => (
-                  <button key={basis} className={state.quick.basis === basis ? 'active' : ''} type="button" onClick={() => patchQuick({ basis })}>
-                    {basis === 'source' ? 'Bezogene Energie' : 'Im Akku'}
-                  </button>
-                ))}
-              </span>
-            </label>
+          <div className="quick-modes">
+            {(['energy', 'time', 'distance'] as QuickCalculatorMode[]).map((mode) => (
+              <button key={mode} className={state.quick.mode === mode ? 'active' : ''} type="button" onClick={() => patchQuick({ mode })}>
+                {mode === 'energy' ? 'Energiemenge' : mode === 'time' ? 'Ladezeit' : 'Kilometer'}
+              </button>
+            ))}
           </div>
+          {state.quick.mode === 'energy' ? (
+            <div className="dual-fields">
+              <Input label="Geladene Energiemenge" value={state.quick.energyKwh} min={0} max={200} step={0.1} suffix="kWh" onChange={(value) => patchQuick({ energyKwh: value })} />
+              <label className="field">
+                <span>Bezugsart</span>
+                <span className="choice-row">
+                  {(['source', 'battery'] as QuickEnergyBasis[]).map((basis) => (
+                    <button key={basis} className={state.quick.basis === basis ? 'active' : ''} type="button" onClick={() => patchQuick({ basis })}>
+                      {basis === 'source' ? 'Bezogene Energie' : 'Im Akku'}
+                    </button>
+                  ))}
+                </span>
+              </label>
+            </div>
+          ) : null}
+          {state.quick.mode === 'time' ? (
+            <Input label="Ladezeit" value={state.quick.timeMinutes} min={0} max={24 * 60} step={10} suffix="min" onChange={(value) => patchQuick({ timeMinutes: Math.round(value / 10) * 10 })} />
+          ) : null}
+          {state.quick.mode === 'distance' ? (
+            <Input label="Gefahrene oder geplante Strecke" value={state.quick.distanceKm} min={0} max={2000} step={10} suffix="km" onChange={(value) => patchQuick({ distanceKm: Math.round(value / 10) * 10 })} />
+          ) : null}
           <div className="result-grid">
+            <Result label="Im Akku" value={formatKwh(quickResult.batteryEnergyKwh)} />
+            <Result label="Bezogene Energie" value={formatKwh(quickResult.sourceEnergyKwh)} />
             <Result label="Zusatzreichweite" value={`${quickResult.addedRangeKm.toLocaleString('de-DE')} km`} />
             <Result label="Kosten PV-Mix" value={formatCurrency(quickResult.homeMixedCostEuro)} />
             <Result label="Kosten Netzstrom" value={formatCurrency(quickResult.homeGridOnlyCostEuro)} />

@@ -3,6 +3,8 @@ import { defaultSettings, defaultState } from './defaults';
 import {
   calculateAllTargetCharges,
   calculateQuick,
+  calculateQuickByDistance,
+  calculateQuickByTime,
   calculateTargetCharge,
   calculateTimedCharge,
   compareFuelCosts,
@@ -52,8 +54,8 @@ describe('CODEX calculations', () => {
     expect(result.durationHours).toBe(0);
   });
 
-  it('calculates all four target cards', () => {
-    expect(calculateAllTargetCharges(40, defaultSettings, 'home', 50, null, 1.6, false, 14)).toHaveLength(4);
+  it('calculates all selectable target SOC cards from 30 to 100 percent', () => {
+    expect(calculateAllTargetCharges(40, defaultSettings, 'home', 50, null, 1.6, false, 14)).toHaveLength(8);
   });
 
   it('calculates the simplified Kona DC curve by touched SOC bands', () => {
@@ -81,6 +83,14 @@ describe('CODEX calculations', () => {
     const battery = calculateQuick(10, 'battery', defaultSettings, 50, 50);
     expect(source.batteryEnergyKwh).toBe(9);
     expect(battery.sourceEnergyKwh).toBe(11.11);
+  });
+
+  it('calculates quick calculator by time and distance', () => {
+    expect(calculateQuickByTime(60, 1.6, defaultSettings, 'home', 50).sourceEnergyKwh).toBe(1.6);
+    expect(calculateQuickByDistance(100, defaultSettings, 50, 50)).toMatchObject({
+      batteryEnergyKwh: 14,
+      addedRangeKm: 100,
+    });
   });
 
   it('supports efficiency edge cases', () => {

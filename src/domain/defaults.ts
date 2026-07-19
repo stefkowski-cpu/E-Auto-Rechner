@@ -1,10 +1,14 @@
 import type { AppState, ChargerSettings, TargetSoc } from '../types';
 import { percentToKwh, rangeFromEnergy } from './calculations';
 
-export const targetSocOptions: TargetSoc[] = [50, 80, 90, 100];
+export const targetSocOptions: TargetSoc[] = [30, 40, 50, 60, 70, 80, 90, 100];
 
 export const targetLabels: Record<TargetSoc, string> = {
+  30: 'Kurzstrecke',
+  40: 'Reserve',
   50: 'Neutral',
+  60: 'Flexibel',
+  70: 'Solider Puffer',
   80: 'Alltagsempfehlung',
   90: 'Reisevorbereitung',
   100: 'Maximale Reichweite',
@@ -47,10 +51,14 @@ export const defaultState: AppState = {
     useDcCurve: false,
     plannedHours: 2,
     plannedMinutes: 0,
+    selectedTargetSocPercent: 80,
   },
   quick: {
+    mode: 'energy',
     energyKwh: 10,
     basis: 'source',
+    timeMinutes: 60,
+    distanceKm: 100,
   },
   theme: 'system',
 };

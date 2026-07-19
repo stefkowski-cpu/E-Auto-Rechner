@@ -35,7 +35,10 @@ export const validateState = (state: AppState): ValidationIssue[] => {
   range(issues, 'customPublicPowerKw', session.customPublicPowerKw, 0.1, 350, 'Benutzerdefinierte Ladeleistung');
   range(issues, 'plannedHours', session.plannedHours, 0, 48, 'Stunden');
   range(issues, 'plannedMinutes', session.plannedMinutes, 0, 59, 'Minuten');
+  range(issues, 'selectedTargetSocPercent', session.selectedTargetSocPercent, 30, 100, 'Ziel-Ladezustand');
   range(issues, 'quickEnergyKwh', quick.energyKwh, 0, 200, 'Geladene Energiemenge');
+  range(issues, 'quickTimeMinutes', quick.timeMinutes, 0, 24 * 60, 'Schnellrechner-Ladezeit');
+  range(issues, 'quickDistanceKm', quick.distanceKm, 0, 2000, 'Schnellrechner-Kilometer');
 
   if (session.priceOverridePerKwh !== null) {
     range(issues, 'priceOverridePerKwh', session.priceOverridePerKwh, 0, 2, 'Manueller Strompreis');

@@ -8,9 +8,13 @@ import type {
   TimedChargeResult,
 } from '../types';
 
-const targets = [50, 80, 90, 100] as const;
+const targets = [30, 40, 50, 60, 70, 80, 90, 100] as const;
 const labels: Record<(typeof targets)[number], string> = {
+  30: 'Kurzstrecke',
+  40: 'Reserve',
   50: 'Neutral',
+  60: 'Flexibel',
+  70: 'Solider Puffer',
   80: 'Alltagsempfehlung',
   90: 'Reisevorbereitung',
   100: 'Maximale Reichweite',
@@ -99,7 +103,7 @@ export const estimateKonaDcDurationHours = (
 
 export const calculateTargetCharge = (
   currentSocPercent: number,
-  targetSocPercent: 50 | 80 | 90 | 100,
+  targetSocPercent: (typeof targets)[number],
   settings: ChargerSettings,
   location: ChargeLocation,
   homePvSharePercent: number,
@@ -206,6 +210,7 @@ export const calculateQuick = (
   const homeMixedPrice = pvGridMixedPrice(settings.homeGridPricePerKwh, settings.pvPricePerKwh, homePvSharePercent);
 
   return {
+    mode: 'energy',
     batteryEnergyKwh: roundTo(batteryEnergyKwh, 2),
     sourceEnergyKwh: roundTo(sourceEnergyKwh, 2),
     addedRangeKm: rangeFromEnergy(batteryEnergyKwh, settings.consumptionKwh100Km),
@@ -214,6 +219,56 @@ export const calculateQuick = (
     publicCostEuro: roundTo(publicSourceForSameBattery * settings.publicPricePerKwh, 2),
     homeDurationHours: settings.homePowerKw > 0 ? roundTo(sourceEnergyKwh / settings.homePowerKw, 2) : 0,
     publicDurationHours: publicPowerKw > 0 ? roundTo(publicSourceForSameBattery / publicPowerKw, 2) : 0,
+  };
+};
+
+export const calculateQuickByTime = (
+  timeMinutes: number,
+  powerKw: number,
+  settings: ChargerSettings,
+  location: ChargeLocation,
+  homePvSharePercent: number,
+): QuickCalculatorResult => {
+  const sourceEnergyKwh = Math.max(powerKw, 0) * (Math.max(timeMinutes, 0) / 60);
+  const efficiency = efficiencyForLocation(settings, location);
+  const batteryEnergyKwh = sourceEnergyKwh * efficiency;
+
+  return {
+    mode: 'time',
+    batteryEnergyKwh: roundTo(batteryEnergyKwh, 2),
+    sourceEnergyKwh: roundTo(sourceEnergyKwh, 2),
+    addedRangeKm: rangeFromEnergy(batteryEnergyKwh, settings.consumptionKwh100Km),
+    homeMixedCostEuro: roundTo(sourceEnergyKwh * pvGridMixedPrice(settings.homeGridPricePerKwh, settings.pvPricePerKwh, homePvSharePercent), 2),
+    homeGridOnlyCostEuro: roundTo(sourceEnergyKwh * settings.homeGridPricePerKwh, 2),
+    publicCostEuro: roundTo(sourceEnergyKwh * settings.publicPricePerKwh, 2),
+    homeDurationHours: settings.homePowerKw > 0 ? roundTo(sourceEnergyKwh / settings.homePowerKw, 2) : 0,
+    publicDurationHours: powerKw > 0 ? roundTo(sourceEnergyKwh / powerKw, 2) : 0,
+  };
+};
+
+export const calculateQuickByDistance = (
+  distanceKm: number,
+  settings: ChargerSettings,
+  homePvSharePercent: number,
+  publicPowerKw: number,
+): QuickCalculatorResult => {
+  const batteryEnergyKwh = (Math.max(distanceKm, 0) / 100) * settings.consumptionKwh100Km;
+  const homeEfficiency = efficiencyFactor(settings.homeEfficiencyPercent);
+  const publicEfficiency = efficiencyFactor(settings.dcEfficiencyPercent);
+  const sourceEnergyKwh = batteryEnergyKwh / homeEfficiency;
+  const publicSourceEnergyKwh = batteryEnergyKwh / publicEfficiency;
+  const homeMixedPrice = pvGridMixedPrice(settings.homeGridPricePerKwh, settings.pvPricePerKwh, homePvSharePercent);
+
+  return {
+    mode: 'distance',
+    batteryEnergyKwh: roundTo(batteryEnergyKwh, 2),
+    sourceEnergyKwh: roundTo(sourceEnergyKwh, 2),
+    addedRangeKm: Math.round(Math.max(distanceKm, 0)),
+    homeMixedCostEuro: roundTo(sourceEnergyKwh * homeMixedPrice, 2),
+    homeGridOnlyCostEuro: roundTo(sourceEnergyKwh * settings.homeGridPricePerKwh, 2),
+    publicCostEuro: roundTo(publicSourceEnergyKwh * settings.publicPricePerKwh, 2),
+    homeDurationHours: settings.homePowerKw > 0 ? roundTo(sourceEnergyKwh / settings.homePowerKw, 2) : 0,
+    publicDurationHours: publicPowerKw > 0 ? roundTo(publicSourceEnergyKwh / publicPowerKw, 2) : 0,
   };
 };
 
