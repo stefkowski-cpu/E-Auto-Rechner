@@ -1,19 +1,21 @@
 import { defaultState } from './defaults';
 import { validateState } from './validation';
-import type { AppState } from '../types';
+import type { AppState, SavedChargeProcess } from '../types';
 
 type StoredState = {
   settings?: Partial<AppState['settings']>;
-  session?: Partial<AppState['session']>;
-  quick?: Partial<AppState['quick']>;
+  dashboard?: Partial<AppState['dashboard']>;
   theme?: AppState['theme'];
 };
 
 const keys = {
-  settings: 'kona-laderechner.settings.v1',
-  session: 'kona-laderechner.session.v1',
-  theme: 'kona-laderechner.theme.v1',
+  settings: 'e-auto-rechner.settings.v2',
+  dashboard: 'e-auto-rechner.dashboard.v2',
+  theme: 'e-auto-rechner.theme.v2',
 };
+
+const dbName = 'e-auto-rechner';
+const storeName = 'charge-processes';
 
 const parse = <T,>(raw: string | null): Partial<T> => {
   if (!raw) {
@@ -34,15 +36,16 @@ export const mergeState = (value: StoredState): AppState => ({
   settings: {
     ...defaultState.settings,
     ...value.settings,
+    presets: {
+      ...defaultState.settings.presets,
+      ...value.settings?.presets,
+    },
   },
-  session: {
-    ...defaultState.session,
-    ...value.session,
+  dashboard: {
+    ...defaultState.dashboard,
+    ...value.dashboard,
   },
-  quick: {
-    ...defaultState.quick,
-    ...value.quick,
-  },
+  savedProcesses: [],
 });
 
 export const loadState = (): AppState => {
@@ -52,7 +55,7 @@ export const loadState = (): AppState => {
 
   const state = mergeState({
     settings: parse<AppState['settings']>(localStorage.getItem(keys.settings)),
-    session: parse<AppState['session']>(localStorage.getItem(keys.session)),
+    dashboard: parse<AppState['dashboard']>(localStorage.getItem(keys.dashboard)),
     theme: (localStorage.getItem(keys.theme) as AppState['theme'] | null) ?? defaultState.theme,
   });
 
@@ -65,16 +68,60 @@ export const saveState = (state: AppState): void => {
   }
 
   localStorage.setItem(keys.settings, JSON.stringify(state.settings));
-  localStorage.setItem(keys.session, JSON.stringify(state.session));
+  localStorage.setItem(keys.dashboard, JSON.stringify(state.dashboard));
   localStorage.setItem(keys.theme, state.theme);
 };
 
 export const resetStoredState = (): AppState => {
   if (typeof localStorage !== 'undefined') {
     localStorage.removeItem(keys.settings);
-    localStorage.removeItem(keys.session);
+    localStorage.removeItem(keys.dashboard);
     localStorage.removeItem(keys.theme);
   }
 
   return defaultState;
+};
+
+const openDb = (): Promise<IDBDatabase> =>
+  new Promise((resolve, reject) => {
+    const request = indexedDB.open(dbName, 1);
+
+    request.onupgradeneeded = () => {
+      const db = request.result;
+      if (!db.objectStoreNames.contains(storeName)) {
+        db.createObjectStore(storeName, { keyPath: 'id' });
+      }
+    };
+
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () => reject(request.error);
+  });
+
+export const loadSavedProcesses = async (): Promise<SavedChargeProcess[]> => {
+  if (typeof indexedDB === 'undefined') {
+    return [];
+  }
+
+  const db = await openDb();
+  return new Promise((resolve, reject) => {
+    const request = db.transaction(storeName, 'readonly').objectStore(storeName).getAll();
+    request.onsuccess = () =>
+      resolve(
+        (request.result as SavedChargeProcess[]).sort((a, b) => b.timestamp.localeCompare(a.timestamp)),
+      );
+    request.onerror = () => reject(request.error);
+  });
+};
+
+export const saveChargeProcess = async (process: SavedChargeProcess): Promise<void> => {
+  if (typeof indexedDB === 'undefined') {
+    throw new Error('IndexedDB ist in diesem Browser nicht verfuegbar.');
+  }
+
+  const db = await openDb();
+  await new Promise<void>((resolve, reject) => {
+    const request = db.transaction(storeName, 'readwrite').objectStore(storeName).put(process);
+    request.onsuccess = () => resolve();
+    request.onerror = () => reject(request.error);
+  });
 };

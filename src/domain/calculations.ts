@@ -1,298 +1,101 @@
-import type {
-  ChargeLocation,
-  ChargerSettings,
-  FuelComparisonResult,
-  QuickCalculatorResult,
-  QuickEnergyBasis,
-  TargetChargeResult,
-  TimedChargeResult,
-} from '../types';
-
-const targets = [30, 40, 50, 60, 70, 80, 90, 100] as const;
-const labels: Record<(typeof targets)[number], string> = {
-  30: 'Kurzstrecke',
-  40: 'Reserve',
-  50: 'Neutral',
-  60: 'Flexibel',
-  70: 'Solider Puffer',
-  80: 'Alltagsempfehlung',
-  90: 'Reisevorbereitung',
-  100: 'Maximale Reichweite',
-};
+import type { AppSettings, ChargeResult, DashboardInputs, Preset, PresetSelection, SavedChargeProcess } from '../types';
 
 export const clamp = (value: number, min: number, max: number): number =>
   Number.isFinite(value) ? Math.min(Math.max(value, min), max) : min;
 
 export const roundTo = (value: number, digits = 2): number => {
-  if (!Number.isFinite(value)) {
+  if (!Number.isFinite(value) || value < 0) {
     return 0;
   }
-  const factor = 10 ** digits;
-  return Math.max(0, Math.round((value + Number.EPSILON) * factor) / factor);
-};
 
-export const efficiencyFactor = (efficiencyPercent: number): number => clamp(efficiencyPercent, 50, 100) / 100;
+  const factor = 10 ** digits;
+  return Math.round((value + Number.EPSILON) * factor) / factor;
+};
 
 export const percentToKwh = (percent: number, capacityKwh: number): number =>
   roundTo((clamp(percent, 0, 100) / 100) * Math.max(capacityKwh, 0), 2);
 
-export const kwhToPercent = (kwh: number, capacityKwh: number): number =>
-  capacityKwh <= 0 ? 0 : roundTo((clamp(kwh, 0, capacityKwh) / capacityKwh) * 100, 1);
-
 export const rangeFromEnergy = (energyKwh: number, consumptionKwh100Km: number): number =>
   consumptionKwh100Km <= 0 ? 0 : Math.round((Math.max(energyKwh, 0) / consumptionKwh100Km) * 100);
 
-export const pvGridMixedPrice = (gridPrice: number, pvPrice: number, pvSharePercent: number): number => {
-  const pvShare = clamp(pvSharePercent, 0, 100) / 100;
-  return roundTo(pvPrice * pvShare + gridPrice * (1 - pvShare), 4);
-};
-
-export const resolvePrice = (
-  settings: ChargerSettings,
-  location: ChargeLocation,
-  homePvSharePercent: number,
-  override: number | null,
-): number => {
-  if (override !== null && Number.isFinite(override) && override >= 0) {
-    return override;
+export const valueFromSelection = (selection: PresetSelection, presets: Preset[]): number => {
+  if (selection.mode === 'custom') {
+    return Math.max(selection.customValue, 0);
   }
 
-  return location === 'home'
-    ? pvGridMixedPrice(settings.homeGridPricePerKwh, settings.pvPricePerKwh, homePvSharePercent)
-    : settings.publicPricePerKwh;
+  return presets.find((preset) => preset.id === selection.presetId)?.value ?? Math.max(selection.customValue, 0);
 };
 
-export const efficiencyForLocation = (settings: ChargerSettings, location: ChargeLocation): number =>
-  efficiencyFactor(location === 'home' ? settings.homeEfficiencyPercent : settings.dcEfficiencyPercent);
+export const normalizeTargetSoc = (inputs: DashboardInputs): number => {
+  const current = clamp(inputs.currentSocPercent, 0, 100);
+  const target =
+    inputs.targetMode === 'additional'
+      ? current + Math.max(inputs.additionalSocPercent, 0)
+      : inputs.targetSocPercent;
 
-export const estimateKonaDcDurationHours = (
-  startSoc: number,
-  targetSoc: number,
-  stationPowerKw: number,
-  capacityKwh: number,
-  efficiency: number,
-): number => {
-  if (targetSoc <= startSoc || stationPowerKw <= 0 || capacityKwh <= 0) {
-    return 0;
-  }
-
-  const bands = [
-    { from: 0, to: 50, kw: 70 },
-    { from: 50, to: 60, kw: 60 },
-    { from: 60, to: 70, kw: 50 },
-    { from: 70, to: 80, kw: 35 },
-    { from: 80, to: 90, kw: 20 },
-    { from: 90, to: 100, kw: 10 },
-  ];
-
-  const hours = bands.reduce((sum, band) => {
-    const segmentStart = Math.max(startSoc, band.from);
-    const segmentEnd = Math.min(targetSoc, band.to);
-
-    if (segmentEnd <= segmentStart) {
-      return sum;
-    }
-
-    const batteryEnergy = ((segmentEnd - segmentStart) / 100) * capacityKwh;
-    const sourceEnergy = batteryEnergy / efficiency;
-    return sum + sourceEnergy / Math.min(stationPowerKw, band.kw);
-  }, 0);
-
-  return roundTo(hours, 2);
+  return clamp(Math.max(target, current), 0, 100);
 };
 
-export const calculateTargetCharge = (
-  currentSocPercent: number,
-  targetSocPercent: (typeof targets)[number],
-  settings: ChargerSettings,
-  location: ChargeLocation,
-  homePvSharePercent: number,
-  priceOverridePerKwh: number | null,
-  powerKw: number,
-  useDcCurve: boolean,
-  consumptionKwh100Km: number,
-): TargetChargeResult => {
-  const targetEnergyKwh = percentToKwh(targetSocPercent, settings.batteryCapacityKwh);
-  const currentEnergyKwh = percentToKwh(currentSocPercent, settings.batteryCapacityKwh);
-  const batteryEnergyNeededKwh = roundTo(Math.max(targetEnergyKwh - currentEnergyKwh, 0), 2);
-  const efficiency = efficiencyForLocation(settings, location);
-  const sourceEnergyKwh = roundTo(batteryEnergyNeededKwh / efficiency, 2);
-  const price = resolvePrice(settings, location, homePvSharePercent, priceOverridePerKwh);
-  const durationHours =
-    location === 'away' && useDcCurve
-      ? estimateKonaDcDurationHours(currentSocPercent, targetSocPercent, powerKw, settings.batteryCapacityKwh, efficiency)
-      : powerKw > 0
-        ? roundTo(sourceEnergyKwh / powerKw, 2)
-        : 0;
-  const addedRangeKm = rangeFromEnergy(batteryEnergyNeededKwh, consumptionKwh100Km);
+export const calculateChargeResult = (settings: AppSettings, inputs: DashboardInputs): ChargeResult => {
+  const batteryCapacity = Math.max(settings.batteryCapacityKwh, 0);
+  const currentSocPercent = clamp(inputs.currentSocPercent, 0, 100);
+  const targetSocPercent = normalizeTargetSoc(inputs);
+  const additionalSocPercent = roundTo(Math.max(targetSocPercent - currentSocPercent, 0), 1);
+  const currentEnergyKwh = percentToKwh(currentSocPercent, batteryCapacity);
+  const targetEnergyKwh = percentToKwh(targetSocPercent, batteryCapacity);
+  const neededVolumeKwh = roundTo(Math.max(targetEnergyKwh - currentEnergyKwh, 0), 2);
+  const selectedVolume = valueFromSelection(inputs.chargeVolume, settings.presets.chargeVolume);
+  const chargeVolumeKwh = Math.min(Math.max(selectedVolume, 0), neededVolumeKwh);
+  const consumptionKwh100Km = Math.max(valueFromSelection(inputs.consumption, settings.presets.consumption), 0);
+  const chargePowerKw = Math.max(valueFromSelection(inputs.chargePower, settings.presets.chargePower), 0);
+  const electricityPricePerKwh = Math.max(valueFromSelection(inputs.electricityPrice, settings.presets.electricityPrice), 0);
+  const chargeCostEuro = roundTo(chargeVolumeKwh * electricityPricePerKwh, 2);
+  const addedRangeKm = rangeFromEnergy(chargeVolumeKwh, consumptionKwh100Km);
+  const rangeAfterChargeKm = rangeFromEnergy(currentEnergyKwh + chargeVolumeKwh, consumptionKwh100Km);
+  const pricePer100KmEuro = consumptionKwh100Km > 0 ? roundTo(consumptionKwh100Km * electricityPricePerKwh, 2) : 0;
+  const combustionPricePer100KmEuro = roundTo(settings.petrolConsumptionL100Km * settings.petrolPricePerLiter, 2);
+  const savingPer100KmEuro = roundTo(Math.max(combustionPricePer100KmEuro - pricePer100KmEuro, 0), 2);
+  const savingForChargeEuro = roundTo((addedRangeKm / 100) * savingPer100KmEuro, 2);
+  const timeToFullHours = chargePowerKw > 0 ? roundTo(neededVolumeKwh / chargePowerKw, 2) : 0;
 
   return {
     targetSocPercent,
-    label: labels[targetSocPercent],
-    status: batteryEnergyNeededKwh === 0 ? 'reached' : 'open',
+    additionalSocPercent,
+    currentEnergyKwh,
+    currentRangeKm: rangeFromEnergy(currentEnergyKwh, consumptionKwh100Km),
     targetEnergyKwh,
-    batteryEnergyNeededKwh,
-    sourceEnergyKwh,
-    durationHours,
+    chargeVolumeKwh: roundTo(chargeVolumeKwh, 2),
     addedRangeKm,
-    totalRangeKm: rangeFromEnergy(targetEnergyKwh, consumptionKwh100Km),
-    costEuro: roundTo(sourceEnergyKwh * price, 2),
-    costPerAddedKm: addedRangeKm > 0 ? roundTo((sourceEnergyKwh * price) / addedRangeKm, 2) : 0,
+    rangeAfterChargeKm,
+    chargeCostEuro,
+    pricePer100KmEuro,
+    combustionPricePer100KmEuro,
+    savingForChargeEuro,
+    savingPer100KmEuro,
+    timeToFullHours,
   };
 };
 
-export const calculateAllTargetCharges = (
-  currentSocPercent: number,
-  settings: ChargerSettings,
-  location: ChargeLocation,
-  homePvSharePercent: number,
-  priceOverridePerKwh: number | null,
-  powerKw: number,
-  useDcCurve: boolean,
-  consumptionKwh100Km: number,
-): TargetChargeResult[] =>
-  targets.map((target) =>
-    calculateTargetCharge(
-      currentSocPercent,
-      target,
-      settings,
-      location,
-      homePvSharePercent,
-      priceOverridePerKwh,
-      powerKw,
-      useDcCurve,
-      consumptionKwh100Km,
-    ),
-  );
-
-export const calculateTimedCharge = (
-  currentSocPercent: number,
-  hours: number,
-  powerKw: number,
-  settings: ChargerSettings,
-  location: ChargeLocation,
-  homePvSharePercent: number,
-  priceOverridePerKwh: number | null,
-  consumptionKwh100Km: number,
-): TimedChargeResult => {
-  const efficiency = efficiencyForLocation(settings, location);
-  const currentEnergy = percentToKwh(currentSocPercent, settings.batteryCapacityKwh);
-  const capacityLeft = Math.max(settings.batteryCapacityKwh - currentEnergy, 0);
-  const theoreticalSourceEnergy = Math.max(hours, 0) * Math.max(powerKw, 0);
-  const theoreticalStoredEnergy = theoreticalSourceEnergy * efficiency;
-  const storedEnergyKwh = roundTo(Math.min(theoreticalStoredEnergy, capacityLeft), 2);
-  const sourceEnergyKwh = roundTo(storedEnergyKwh / efficiency, 2);
-  const endEnergy = currentEnergy + storedEnergyKwh;
-  const price = resolvePrice(settings, location, homePvSharePercent, priceOverridePerKwh);
-
-  return {
-    sourceEnergyKwh,
-    storedEnergyKwh,
-    endSocPercent: kwhToPercent(endEnergy, settings.batteryCapacityKwh),
-    addedRangeKm: rangeFromEnergy(storedEnergyKwh, consumptionKwh100Km),
-    totalRangeKm: rangeFromEnergy(endEnergy, consumptionKwh100Km),
-    costEuro: roundTo(sourceEnergyKwh * price, 2),
-  };
-};
-
-export const calculateQuick = (
-  energyKwh: number,
-  basis: QuickEnergyBasis,
-  settings: ChargerSettings,
-  homePvSharePercent: number,
-  publicPowerKw: number,
-): QuickCalculatorResult => {
-  const homeEfficiency = efficiencyFactor(settings.homeEfficiencyPercent);
-  const publicEfficiency = efficiencyFactor(settings.dcEfficiencyPercent);
-  const sourceEnergyKwh = basis === 'source' ? Math.max(energyKwh, 0) : Math.max(energyKwh, 0) / homeEfficiency;
-  const batteryEnergyKwh = basis === 'battery' ? Math.max(energyKwh, 0) : Math.max(energyKwh, 0) * homeEfficiency;
-  const publicSourceForSameBattery = batteryEnergyKwh / publicEfficiency;
-  const homeMixedPrice = pvGridMixedPrice(settings.homeGridPricePerKwh, settings.pvPricePerKwh, homePvSharePercent);
-
-  return {
-    mode: 'energy',
-    batteryEnergyKwh: roundTo(batteryEnergyKwh, 2),
-    sourceEnergyKwh: roundTo(sourceEnergyKwh, 2),
-    addedRangeKm: rangeFromEnergy(batteryEnergyKwh, settings.consumptionKwh100Km),
-    homeMixedCostEuro: roundTo(sourceEnergyKwh * homeMixedPrice, 2),
-    homeGridOnlyCostEuro: roundTo(sourceEnergyKwh * settings.homeGridPricePerKwh, 2),
-    publicCostEuro: roundTo(publicSourceForSameBattery * settings.publicPricePerKwh, 2),
-    homeDurationHours: settings.homePowerKw > 0 ? roundTo(sourceEnergyKwh / settings.homePowerKw, 2) : 0,
-    publicDurationHours: publicPowerKw > 0 ? roundTo(publicSourceForSameBattery / publicPowerKw, 2) : 0,
-  };
-};
-
-export const calculateQuickByTime = (
-  timeMinutes: number,
-  powerKw: number,
-  settings: ChargerSettings,
-  location: ChargeLocation,
-  homePvSharePercent: number,
-): QuickCalculatorResult => {
-  const sourceEnergyKwh = Math.max(powerKw, 0) * (Math.max(timeMinutes, 0) / 60);
-  const efficiency = efficiencyForLocation(settings, location);
-  const batteryEnergyKwh = sourceEnergyKwh * efficiency;
-
-  return {
-    mode: 'time',
-    batteryEnergyKwh: roundTo(batteryEnergyKwh, 2),
-    sourceEnergyKwh: roundTo(sourceEnergyKwh, 2),
-    addedRangeKm: rangeFromEnergy(batteryEnergyKwh, settings.consumptionKwh100Km),
-    homeMixedCostEuro: roundTo(sourceEnergyKwh * pvGridMixedPrice(settings.homeGridPricePerKwh, settings.pvPricePerKwh, homePvSharePercent), 2),
-    homeGridOnlyCostEuro: roundTo(sourceEnergyKwh * settings.homeGridPricePerKwh, 2),
-    publicCostEuro: roundTo(sourceEnergyKwh * settings.publicPricePerKwh, 2),
-    homeDurationHours: settings.homePowerKw > 0 ? roundTo(sourceEnergyKwh / settings.homePowerKw, 2) : 0,
-    publicDurationHours: powerKw > 0 ? roundTo(sourceEnergyKwh / powerKw, 2) : 0,
-  };
-};
-
-export const calculateQuickByDistance = (
-  distanceKm: number,
-  settings: ChargerSettings,
-  homePvSharePercent: number,
-  publicPowerKw: number,
-): QuickCalculatorResult => {
-  const batteryEnergyKwh = (Math.max(distanceKm, 0) / 100) * settings.consumptionKwh100Km;
-  const homeEfficiency = efficiencyFactor(settings.homeEfficiencyPercent);
-  const publicEfficiency = efficiencyFactor(settings.dcEfficiencyPercent);
-  const sourceEnergyKwh = batteryEnergyKwh / homeEfficiency;
-  const publicSourceEnergyKwh = batteryEnergyKwh / publicEfficiency;
-  const homeMixedPrice = pvGridMixedPrice(settings.homeGridPricePerKwh, settings.pvPricePerKwh, homePvSharePercent);
-
-  return {
-    mode: 'distance',
-    batteryEnergyKwh: roundTo(batteryEnergyKwh, 2),
-    sourceEnergyKwh: roundTo(sourceEnergyKwh, 2),
-    addedRangeKm: Math.round(Math.max(distanceKm, 0)),
-    homeMixedCostEuro: roundTo(sourceEnergyKwh * homeMixedPrice, 2),
-    homeGridOnlyCostEuro: roundTo(sourceEnergyKwh * settings.homeGridPricePerKwh, 2),
-    publicCostEuro: roundTo(publicSourceEnergyKwh * settings.publicPricePerKwh, 2),
-    homeDurationHours: settings.homePowerKw > 0 ? roundTo(sourceEnergyKwh / settings.homePowerKw, 2) : 0,
-    publicDurationHours: publicPowerKw > 0 ? roundTo(publicSourceEnergyKwh / publicPowerKw, 2) : 0,
-  };
-};
-
-export const compareFuelCosts = (
-  settings: ChargerSettings,
-  homePvSharePercent: number,
-): FuelComparisonResult => {
-  const homeMixedPrice = pvGridMixedPrice(settings.homeGridPricePerKwh, settings.pvPricePerKwh, homePvSharePercent);
-  const homeEfficiency = efficiencyFactor(settings.homeEfficiencyPercent);
-  const sourceKwh = 10;
-  const storedKwh = sourceKwh * homeEfficiency;
-  const distanceFor10KwhKm = rangeFromEnergy(storedKwh, settings.consumptionKwh100Km);
-  const petrolCostPer100Km = roundTo(settings.petrolConsumptionL100Km * settings.petrolPricePerLiter, 2);
-  const electricityCostPer100Km = roundTo((settings.consumptionKwh100Km * homeMixedPrice) / homeEfficiency, 2);
-
-  return {
-    distanceFor10KwhKm,
-    pvCostEuro: roundTo(sourceKwh * settings.pvPricePerKwh, 2),
-    homeMixedCostEuro: roundTo(sourceKwh * homeMixedPrice, 2),
-    gridOnlyCostEuro: roundTo(sourceKwh * settings.homeGridPricePerKwh, 2),
-    publicCostEuro: roundTo(sourceKwh * settings.publicPricePerKwh, 2),
-    petrolCostEuro: roundTo((distanceFor10KwhKm / 100) * petrolCostPer100Km, 2),
-    electricityCostPer100Km,
-    petrolCostPer100Km,
-    savingPer100Km: roundTo(petrolCostPer100Km - electricityCostPer100Km, 2),
-  };
-};
+export const toSavedChargeProcess = (
+  settings: AppSettings,
+  inputs: DashboardInputs,
+  result: ChargeResult,
+): SavedChargeProcess => ({
+  id: crypto.randomUUID(),
+  timestamp: new Date().toISOString(),
+  odometerKm: Math.round(Math.max(inputs.odometerKm, 0)),
+  currentSocPercent: clamp(inputs.currentSocPercent, 0, 100),
+  targetSocPercent: result.targetSocPercent,
+  additionalSocPercent: result.additionalSocPercent,
+  consumptionKwh100Km: valueFromSelection(inputs.consumption, settings.presets.consumption),
+  chargePowerKw: valueFromSelection(inputs.chargePower, settings.presets.chargePower),
+  electricityPricePerKwh: valueFromSelection(inputs.electricityPrice, settings.presets.electricityPrice),
+  chargeVolumeKwh: result.chargeVolumeKwh,
+  timeToFullHours: result.timeToFullHours,
+  addedRangeKm: result.addedRangeKm,
+  rangeAfterChargeKm: result.rangeAfterChargeKm,
+  chargeCostEuro: result.chargeCostEuro,
+  pricePer100KmEuro: result.pricePer100KmEuro,
+  savingForChargeEuro: result.savingForChargeEuro,
+  savingPer100KmEuro: result.savingPer100KmEuro,
+});

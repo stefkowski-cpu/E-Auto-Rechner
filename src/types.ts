@@ -1,103 +1,89 @@
-export type ChargeLocation = 'home' | 'away';
+export type PageView = 'dashboard' | 'settings';
 export type ThemeMode = 'light' | 'dark' | 'system';
-export type TargetSoc = 30 | 40 | 50 | 60 | 70 | 80 | 90 | 100;
-export type QuickEnergyBasis = 'battery' | 'source';
-export type QuickCalculatorMode = 'energy' | 'time' | 'distance';
+export type PresetGroup = 'chargeVolume' | 'chargePower' | 'electricityPrice' | 'consumption';
+export type SelectionMode = 'preset' | 'custom';
 
-export interface ChargerSettings {
+export interface Preset {
+  id: string;
+  label: string;
+  value: number;
+}
+
+export interface AppSettings {
   batteryCapacityKwh: number;
-  homeGridPricePerKwh: number;
-  pvPricePerKwh: number;
-  defaultHomePvSharePercent: number;
-  consumptionKwh100Km: number;
   petrolPricePerLiter: number;
   petrolConsumptionL100Km: number;
-  publicPricePerKwh: number;
-  homePowerKw: number;
-  homeEfficiencyPercent: number;
-  dcEfficiencyPercent: number;
+  presets: {
+    chargeVolume: Preset[];
+    chargePower: Preset[];
+    electricityPrice: Preset[];
+    consumption: Preset[];
+  };
 }
 
-export interface ChargeSession {
-  location: ChargeLocation;
+export interface PresetSelection {
+  mode: SelectionMode;
+  presetId: string;
+  customValue: number;
+}
+
+export interface DashboardInputs {
   currentSocPercent: number;
-  currentEnergyKwh: number;
-  displayedRangeKm: number;
-  isManualRange: boolean;
-  consumptionKwh100Km: number;
-  homePvSharePercent: number;
-  priceOverridePerKwh: number | null;
-  publicPowerKw: number;
-  customPublicPowerKw: number;
-  useDcCurve: boolean;
-  plannedHours: number;
-  plannedMinutes: number;
-  selectedTargetSocPercent: TargetSoc;
+  odometerKm: number;
+  targetMode: 'target' | 'additional';
+  targetSocPercent: number;
+  additionalSocPercent: number;
+  chargeVolume: PresetSelection;
+  chargePower: PresetSelection;
+  electricityPrice: PresetSelection;
+  consumption: PresetSelection;
 }
 
-export interface QuickCalculatorState {
-  mode: QuickCalculatorMode;
-  energyKwh: number;
-  basis: QuickEnergyBasis;
-  timeMinutes: number;
-  distanceKm: number;
+export interface ChargeResult {
+  targetSocPercent: number;
+  additionalSocPercent: number;
+  currentEnergyKwh: number;
+  currentRangeKm: number;
+  targetEnergyKwh: number;
+  chargeVolumeKwh: number;
+  addedRangeKm: number;
+  rangeAfterChargeKm: number;
+  chargeCostEuro: number;
+  pricePer100KmEuro: number;
+  combustionPricePer100KmEuro: number;
+  savingForChargeEuro: number;
+  savingPer100KmEuro: number;
+  timeToFullHours: number;
+}
+
+export interface SavedChargeProcess {
+  id: string;
+  timestamp: string;
+  odometerKm: number;
+  currentSocPercent: number;
+  targetSocPercent: number;
+  additionalSocPercent: number;
+  consumptionKwh100Km: number;
+  chargePowerKw: number;
+  electricityPricePerKwh: number;
+  chargeVolumeKwh: number;
+  timeToFullHours: number;
+  addedRangeKm: number;
+  rangeAfterChargeKm: number;
+  chargeCostEuro: number;
+  pricePer100KmEuro: number;
+  savingForChargeEuro: number;
+  savingPer100KmEuro: number;
 }
 
 export interface AppState {
-  settings: ChargerSettings;
-  session: ChargeSession;
-  quick: QuickCalculatorState;
+  settings: AppSettings;
+  dashboard: DashboardInputs;
   theme: ThemeMode;
+  savedProcesses: SavedChargeProcess[];
 }
 
 export interface ValidationIssue {
   field: string;
   message: string;
-}
-
-export interface TargetChargeResult {
-  targetSocPercent: TargetSoc;
-  label: string;
-  status: 'open' | 'reached';
-  targetEnergyKwh: number;
-  batteryEnergyNeededKwh: number;
-  sourceEnergyKwh: number;
-  durationHours: number;
-  addedRangeKm: number;
-  totalRangeKm: number;
-  costEuro: number;
-  costPerAddedKm: number;
-}
-
-export interface TimedChargeResult {
-  sourceEnergyKwh: number;
-  storedEnergyKwh: number;
-  endSocPercent: number;
-  addedRangeKm: number;
-  totalRangeKm: number;
-  costEuro: number;
-}
-
-export interface QuickCalculatorResult {
-  mode: QuickCalculatorMode;
-  batteryEnergyKwh: number;
-  sourceEnergyKwh: number;
-  addedRangeKm: number;
-  homeMixedCostEuro: number;
-  homeGridOnlyCostEuro: number;
-  publicCostEuro: number;
-  homeDurationHours: number;
-  publicDurationHours: number;
-}
-
-export interface FuelComparisonResult {
-  distanceFor10KwhKm: number;
-  pvCostEuro: number;
-  homeMixedCostEuro: number;
-  gridOnlyCostEuro: number;
-  publicCostEuro: number;
-  petrolCostEuro: number;
-  electricityCostPer100Km: number;
-  petrolCostPer100Km: number;
-  savingPer100Km: number;
 }

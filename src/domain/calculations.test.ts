@@ -1,119 +1,107 @@
-import { describe, expect, it, beforeEach } from 'vitest';
-import { defaultSettings, defaultState } from './defaults';
+import { beforeEach, describe, expect, it } from 'vitest';
+import { defaultDashboardInputs, defaultSettings, defaultState } from './defaults';
 import {
-  calculateAllTargetCharges,
-  calculateQuick,
-  calculateQuickByDistance,
-  calculateQuickByTime,
-  calculateTargetCharge,
-  calculateTimedCharge,
-  compareFuelCosts,
-  efficiencyFactor,
-  estimateKonaDcDurationHours,
-  kwhToPercent,
+  calculateChargeResult,
+  normalizeTargetSoc,
   percentToKwh,
-  pvGridMixedPrice,
   rangeFromEnergy,
+  roundTo,
+  toSavedChargeProcess,
+  valueFromSelection,
 } from './calculations';
 import { loadState } from './storage';
 import { validateState } from './validation';
 
-describe('CODEX calculations', () => {
-  it('calculates the PV grid mixed price from the documented example', () => {
-    expect(pvGridMixedPrice(0.3, 0.08, 50)).toBe(0.19);
-    expect(pvGridMixedPrice(0.3, 0.08, 0)).toBe(0.3);
-    expect(pvGridMixedPrice(0.3, 0.08, 100)).toBe(0.08);
+describe('wireframe charge calculations', () => {
+  it('calculates current energy and range from SOC', () => {
+    expect(percentToKwh(85, 64)).toBe(54.4);
+    expect(rangeFromEnergy(54.4, 15)).toBe(363);
   });
 
-  it('synchronizes SOC and battery energy with boundaries', () => {
-    expect(percentToKwh(50, 64)).toBe(32);
-    expect(kwhToPercent(32, 64)).toBe(50);
-    expect(percentToKwh(100, 64)).toBe(64);
-    expect(percentToKwh(-10, 64)).toBe(0);
+  it('normalizes target SOC from preset target or additional points', () => {
+    expect(normalizeTargetSoc({ ...defaultDashboardInputs, currentSocPercent: 85, targetMode: 'target', targetSocPercent: 90 })).toBe(90);
+    expect(normalizeTargetSoc({ ...defaultDashboardInputs, currentSocPercent: 85, targetMode: 'additional', additionalSocPercent: 5 })).toBe(90);
+    expect(normalizeTargetSoc({ ...defaultDashboardInputs, currentSocPercent: 90, targetMode: 'target', targetSocPercent: 80 })).toBe(90);
   });
 
-  it('calculates current range from energy and consumption', () => {
-    expect(rangeFromEnergy(32, 14)).toBe(229);
-  });
-
-  it('calculates energy need, source energy, costs and constant duration', () => {
-    const result = calculateTargetCharge(30, 80, defaultSettings, 'home', 50, null, 1.6, false, 14);
-    expect(result.targetEnergyKwh).toBe(51.2);
-    expect(result.batteryEnergyNeededKwh).toBe(32);
-    expect(result.sourceEnergyKwh).toBe(35.56);
-    expect(result.costEuro).toBe(6.76);
-    expect(result.durationHours).toBe(22.23);
-    expect(result.addedRangeKm).toBe(229);
-  });
-
-  it('marks targets at or below current SOC as already reached', () => {
-    const result = calculateTargetCharge(80, 50, defaultSettings, 'home', 50, null, 1.6, false, 14);
-    expect(result.status).toBe('reached');
-    expect(result.batteryEnergyNeededKwh).toBe(0);
-    expect(result.costEuro).toBe(0);
-    expect(result.durationHours).toBe(0);
-  });
-
-  it('calculates all selectable target SOC cards from 30 to 100 percent', () => {
-    expect(calculateAllTargetCharges(40, defaultSettings, 'home', 50, null, 1.6, false, 14)).toHaveLength(8);
-  });
-
-  it('calculates the simplified Kona DC curve by touched SOC bands', () => {
-    expect(estimateKonaDcDurationHours(49, 51, 150, 64, 0.9)).toBe(0.02);
-    expect(estimateKonaDcDurationHours(10, 80, 150, 64, 0.9)).toBe(0.87);
-    expect(estimateKonaDcDurationHours(10, 80, 50, 64, 0.9)).toBe(1.06);
-  });
-
-  it('caps time mode at battery capacity', () => {
-    const result = calculateTimedCharge(95, 10, 50, defaultSettings, 'away', 50, null, 14);
-    expect(result.endSocPercent).toBe(100);
-    expect(result.storedEnergyKwh).toBe(3.2);
-  });
-
-  it('calculates electricity, petrol and saving per 100 km', () => {
-    const result = compareFuelCosts(defaultSettings, 50);
-    expect(result.electricityCostPer100Km).toBe(2.96);
-    expect(result.petrolCostPer100Km).toBe(16);
-    expect(result.savingPer100Km).toBe(13.04);
-    expect(result.distanceFor10KwhKm).toBe(64);
-  });
-
-  it('handles quick calculator source and battery basis', () => {
-    const source = calculateQuick(10, 'source', defaultSettings, 50, 50);
-    const battery = calculateQuick(10, 'battery', defaultSettings, 50, 50);
-    expect(source.batteryEnergyKwh).toBe(9);
-    expect(battery.sourceEnergyKwh).toBe(11.11);
-  });
-
-  it('calculates quick calculator by time and distance', () => {
-    expect(calculateQuickByTime(60, 1.6, defaultSettings, 'home', 50).sourceEnergyKwh).toBe(1.6);
-    expect(calculateQuickByDistance(100, defaultSettings, 50, 50)).toMatchObject({
-      batteryEnergyKwh: 14,
-      addedRangeKm: 100,
+  it('calculates the dashboard KPI result without negative values', () => {
+    const result = calculateChargeResult(defaultSettings, {
+      ...defaultDashboardInputs,
+      currentSocPercent: 85,
+      targetSocPercent: 90,
+      chargeVolume: { mode: 'preset', presetId: 'vol-home', customValue: 10 },
+      chargePower: { mode: 'preset', presetId: 'power-home', customValue: 11 },
+      electricityPrice: { mode: 'preset', presetId: 'price-grid', customValue: 0.4 },
+      consumption: { mode: 'custom', presetId: 'consumption-normal', customValue: 15 },
     });
+
+    expect(result.currentEnergyKwh).toBe(54.4);
+    expect(result.targetEnergyKwh).toBe(57.6);
+    expect(result.additionalSocPercent).toBe(5);
+    expect(result.chargeVolumeKwh).toBe(1.6);
+    expect(result.addedRangeKm).toBe(11);
+    expect(result.rangeAfterChargeKm).toBe(373);
+    expect(result.chargeCostEuro).toBe(0.48);
+    expect(result.pricePer100KmEuro).toBe(4.5);
+    expect(result.savingPer100KmEuro).toBe(11.5);
+    expect(result.savingForChargeEuro).toBe(1.27);
+    expect(result.timeToFullHours).toBe(2);
   });
 
-  it('supports efficiency edge cases', () => {
-    expect(efficiencyFactor(50)).toBe(0.5);
-    expect(efficiencyFactor(100)).toBe(1);
+  it('caps charge volume at target energy need', () => {
+    const result = calculateChargeResult(defaultSettings, {
+      ...defaultDashboardInputs,
+      currentSocPercent: 98,
+      targetSocPercent: 100,
+      chargeVolume: { mode: 'preset', presetId: 'vol-dc77', customValue: 77 },
+    });
+
+    expect(result.chargeVolumeKwh).toBe(1.28);
   });
 
-  it('validates invalid inputs with German messages', () => {
-    const invalid = {
-      ...defaultState,
-      settings: { ...defaultSettings, homeEfficiencyPercent: 40, publicPricePerKwh: -1 },
-    };
-    const issues = validateState(invalid);
-    expect(issues.some((issue) => issue.field === 'homeEfficiencyPercent')).toBe(true);
-    expect(issues.some((issue) => issue.field === 'publicPricePerKwh')).toBe(true);
+  it('resolves custom and preset values', () => {
+    expect(valueFromSelection({ mode: 'custom', presetId: 'x', customValue: 12 }, defaultSettings.presets.chargePower)).toBe(12);
+    expect(valueFromSelection({ mode: 'preset', presetId: 'power-ac22', customValue: 12 }, defaultSettings.presets.chargePower)).toBe(22);
+  });
+
+  it('rounds invalid values to safe zero', () => {
+    expect(roundTo(Number.NaN)).toBe(0);
+    expect(roundTo(Number.POSITIVE_INFINITY)).toBe(0);
+    expect(roundTo(-5)).toBe(0);
+  });
+
+  it('creates a saved charge process with required fields', () => {
+    const result = calculateChargeResult(defaultSettings, defaultDashboardInputs);
+    const saved = toSavedChargeProcess(defaultSettings, defaultDashboardInputs, result);
+    expect(saved.id).toBeTruthy();
+    expect(saved.timestamp).toBeTruthy();
+    expect(saved.odometerKm).toBe(defaultDashboardInputs.odometerKm);
+    expect(saved.chargeCostEuro).toBe(result.chargeCostEuro);
   });
 });
 
-describe('storage fallback', () => {
+describe('validation and storage', () => {
   beforeEach(() => localStorage.clear());
 
+  it('validates invalid dashboard inputs', () => {
+    const invalid = {
+      ...defaultState,
+      dashboard: {
+        ...defaultState.dashboard,
+        currentSocPercent: 120,
+        odometerKm: -1,
+        consumption: { ...defaultState.dashboard.consumption, mode: 'custom' as const, customValue: 0 },
+      },
+    };
+
+    const issues = validateState(invalid);
+    expect(issues.some((issue) => issue.field === 'currentSocPercent')).toBe(true);
+    expect(issues.some((issue) => issue.field === 'odometerKm')).toBe(true);
+    expect(issues.some((issue) => issue.field === 'consumption')).toBe(true);
+  });
+
   it('falls back to defaults when local storage contains broken JSON', () => {
-    localStorage.setItem('kona-laderechner.settings.v1', '{broken');
+    localStorage.setItem('e-auto-rechner.settings.v2', '{broken');
     expect(loadState().settings).toEqual(defaultSettings);
   });
 });

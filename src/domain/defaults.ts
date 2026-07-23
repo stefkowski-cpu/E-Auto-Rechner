@@ -1,64 +1,72 @@
-import type { AppState, ChargerSettings, TargetSoc } from '../types';
-import { percentToKwh, rangeFromEnergy } from './calculations';
+import type { AppSettings, AppState, DashboardInputs, Preset } from '../types';
 
-export const targetSocOptions: TargetSoc[] = [30, 40, 50, 60, 70, 80, 90, 100];
+export const makePreset = (id: string, label: string, value: number): Preset => ({ id, label, value });
 
-export const targetLabels: Record<TargetSoc, string> = {
-  30: 'Kurzstrecke',
-  40: 'Reserve',
-  50: 'Neutral',
-  60: 'Flexibel',
-  70: 'Solider Puffer',
-  80: 'Alltagsempfehlung',
-  90: 'Reisevorbereitung',
-  100: 'Maximale Reichweite',
-};
-
-export const publicPowerOptions = [11, 22, 50, 75, 100, 150] as const;
-export const consumptionOptions = [14, 16, 18, 20] as const;
-export const pvShareOptions = [0, 25, 50, 75, 100] as const;
-
-export const defaultSettings: ChargerSettings = {
+export const defaultSettings: AppSettings = {
   batteryCapacityKwh: 64,
-  homeGridPricePerKwh: 0.3,
-  pvPricePerKwh: 0.08,
-  defaultHomePvSharePercent: 50,
-  consumptionKwh100Km: 14,
   petrolPricePerLiter: 2,
   petrolConsumptionL100Km: 8,
-  publicPricePerKwh: 0.59,
-  homePowerKw: 1.6,
-  homeEfficiencyPercent: 90,
-  dcEfficiencyPercent: 90,
+  presets: {
+    chargeVolume: [
+      makePreset('vol-home', '1,6 kWh', 1.6),
+      makePreset('vol-ac11', '11 kWh', 11),
+      makePreset('vol-ac22', '22 kWh', 22),
+      makePreset('vol-dc77', '77 kWh', 77),
+    ],
+    chargePower: [
+      makePreset('power-home', 'Zuhause', 1.6),
+      makePreset('power-ac11', 'AC 11', 11),
+      makePreset('power-ac22', 'AC 22', 22),
+      makePreset('power-dc77', 'DC 77', 77),
+    ],
+    electricityPrice: [
+      makePreset('price-grid', 'Netz', 0.3),
+      makePreset('price-pv100', 'PV 100 %', 0.08),
+      makePreset('price-pv75', 'PV 75 %', 0.135),
+      makePreset('price-pv50', 'PV 50 %', 0.19),
+      makePreset('price-pv25', 'PV 25 %', 0.245),
+    ],
+    consumption: [
+      makePreset('consumption-economy', 'sparsam', 14),
+      makePreset('consumption-normal', 'normal', 16),
+      makePreset('consumption-highway', 'Autobahn', 18),
+      makePreset('consumption-cold', 'kalt', 20),
+      makePreset('consumption-extreme', 'extrem', 24),
+    ],
+  },
 };
 
-const defaultSoc = 30;
-const defaultCurrentEnergy = percentToKwh(defaultSoc, defaultSettings.batteryCapacityKwh);
+export const defaultDashboardInputs: DashboardInputs = {
+  currentSocPercent: 35,
+  odometerKm: 42000,
+  targetMode: 'target',
+  targetSocPercent: 80,
+  additionalSocPercent: 45,
+  chargeVolume: {
+    mode: 'preset',
+    presetId: 'vol-home',
+    customValue: 10,
+  },
+  chargePower: {
+    mode: 'preset',
+    presetId: 'power-home',
+    customValue: 11,
+  },
+  electricityPrice: {
+    mode: 'preset',
+    presetId: 'price-pv50',
+    customValue: 0.35,
+  },
+  consumption: {
+    mode: 'preset',
+    presetId: 'consumption-normal',
+    customValue: 17,
+  },
+};
 
 export const defaultState: AppState = {
   settings: defaultSettings,
-  session: {
-    location: 'home',
-    currentSocPercent: defaultSoc,
-    currentEnergyKwh: defaultCurrentEnergy,
-    displayedRangeKm: rangeFromEnergy(defaultCurrentEnergy, defaultSettings.consumptionKwh100Km),
-    isManualRange: false,
-    consumptionKwh100Km: defaultSettings.consumptionKwh100Km,
-    homePvSharePercent: defaultSettings.defaultHomePvSharePercent,
-    priceOverridePerKwh: null,
-    publicPowerKw: 50,
-    customPublicPowerKw: 50,
-    useDcCurve: false,
-    plannedHours: 2,
-    plannedMinutes: 0,
-    selectedTargetSocPercent: 80,
-  },
-  quick: {
-    mode: 'energy',
-    energyKwh: 10,
-    basis: 'source',
-    timeMinutes: 60,
-    distanceKm: 100,
-  },
+  dashboard: defaultDashboardInputs,
   theme: 'system',
+  savedProcesses: [],
 };
