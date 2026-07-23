@@ -51,6 +51,7 @@ export interface ChargeResult {
   combustionPricePer100KmEuro: number;
   savingForChargeEuro: number;
   savingPer100KmEuro: number;
+  chargeTimeHours: number;
 }
 
 export interface SavedChargeProcess {
@@ -69,6 +70,7 @@ export interface SavedChargeProcess {
   pricePer100KmEuro: number;
   savingForChargeEuro: number;
   savingPer100KmEuro: number;
+  chargeTimeHours: number;
 }
 
 export interface AppState {

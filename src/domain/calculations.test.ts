@@ -45,6 +45,7 @@ describe('wireframe charge calculations', () => {
     expect(result.pricePer100KmEuro).toBe(4.5);
     expect(result.savingPer100KmEuro).toBe(11.5);
     expect(result.savingForChargeEuro).toBe(1.27);
+    expect(result.chargeTimeHours).toBe(2);
   });
 
   it('caps charge volume at target energy need', () => {
@@ -94,6 +95,7 @@ describe('wireframe charge calculations', () => {
     expect(saved.timestamp).toBeTruthy();
     expect(saved.odometerKm).toBe(defaultDashboardInputs.odometerKm);
     expect(saved.chargeCostEuro).toBe(result.chargeCostEuro);
+    expect(saved.chargeTimeHours).toBe(result.chargeTimeHours);
   });
 
   it('creates the requested CSV filename schema', () => {
@@ -107,6 +109,7 @@ describe('wireframe charge calculations', () => {
     const csv = csvRowsToDocument([row]);
 
     expect(csv).toContain('"Zeitstempel";"ID";"Kilometerstand"');
+    expect(csv).toContain('"Ladezeit (h)"');
     expect(csv).toContain('"Ladekosten (EUR)"');
     expect(csv).toContain('"0,19"');
   });
@@ -146,6 +149,20 @@ describe('validation and storage', () => {
     expect(issues.some((issue) => issue.field === 'currentSocPercent')).toBe(true);
     expect(issues.some((issue) => issue.field === 'odometerKm')).toBe(true);
     expect(issues.some((issue) => issue.field === 'consumption')).toBe(true);
+  });
+
+  it('shows a friendly issue when target SOC is below current SOC', () => {
+    const issues = validateState({
+      ...defaultState,
+      dashboard: {
+        ...defaultState.dashboard,
+        currentSocPercent: 80,
+        targetMode: 'target',
+        targetSocPercent: 50,
+      },
+    });
+
+    expect(issues.some((issue) => issue.message.includes('Ziel liegt unter dem aktuellen Ladezustand'))).toBe(true);
   });
 
   it('falls back to defaults when local storage contains broken JSON', () => {

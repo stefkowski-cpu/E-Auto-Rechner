@@ -236,12 +236,22 @@ h2 {
 }
 
 .kpi span {
-  display: block;
+  display: flex;
+  align-items: flex-start;
+  gap: 4px;
   min-height: 26px;
   color: #374151;
   font-size: 0.7rem;
   font-weight: 800;
   line-height: 1.25;
+}
+
+.kpi span svg {
+  flex: 0 0 auto;
+  width: 13px;
+  height: 13px;
+  margin-top: 1px;
+  color: var(--orange);
 }
 
 .kpi strong {
@@ -423,8 +433,48 @@ h2 {
 }
 
 .number-field.orange .number-control input,
-.preset-editor-row input:nth-child(2) {
+.preset-editor-row .decimal-input-wrap input {
   border-color: rgba(255, 115, 0, 0.75);
+  background: var(--orange-soft);
+}
+
+.decimal-input-wrap {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 22px;
+  align-items: stretch;
+  min-width: 0;
+}
+
+.stepper-buttons {
+  display: grid;
+  grid-template-rows: 1fr 1fr;
+  margin-left: 3px;
+}
+
+.stepper-buttons button {
+  display: grid;
+  place-items: center;
+  min-width: 22px;
+  min-height: 16px;
+  padding: 0;
+  border: 1px solid var(--line);
+  background: #ffffff;
+  color: var(--muted);
+  font-size: 0.52rem;
+  line-height: 1;
+}
+
+.stepper-buttons button:first-child {
+  border-radius: 5px 5px 0 0;
+}
+
+.stepper-buttons button:last-child {
+  margin-top: -1px;
+  border-radius: 0 0 5px 5px;
+}
+
+.stepper-buttons button:active {
+  color: var(--orange);
   background: var(--orange-soft);
 }
 

@@ -1,17 +1,23 @@
 import {
   ArrowLeft,
+  BatteryFull,
   BatteryCharging,
   Car,
   CheckCircle2,
   CircleGauge,
+  Clock3,
+  Coins,
   Edit3,
   Gauge,
   Info,
   Pin,
   Plus,
+  Route,
   RotateCcw,
   Save,
   Settings,
+  Tags,
+  TrendingUp,
   Wallet,
   Zap,
 } from 'lucide-react';
@@ -23,7 +29,7 @@ import type { DashboardSummaryItem } from './domain/csvExport';
 import { makePreset } from './domain/defaults';
 import { saveCsvFile } from './domain/fileSave';
 import type { CsvFileTarget } from './domain/fileSave';
-import { formatCurrency, formatKm, formatKwh, formatPricePerKwh } from './domain/formatting';
+import { formatClockHours, formatCurrency, formatKm, formatKwh, formatPricePerKwh } from './domain/formatting';
 import { loadSavedProcesses, loadState, resetStoredState, saveState } from './domain/storage';
 import { validateState } from './domain/validation';
 import type { AppSettings, AppState, DashboardInputs, PageView, Preset, PresetGroup, PresetSelection } from './types';
@@ -82,32 +88,45 @@ const DecimalInput = ({
     onChange(numberFromInput(rawValue));
   };
 
-  return (
-    <input
-      ref={inputRef}
-      aria-label={label}
-      type="text"
-      inputMode="decimal"
-      pattern="[0-9]*[,.]?[0-9]*"
-      value={draft}
-      onChange={(event) => {
-        const next = event.target.value;
-        if (!decimalPattern.test(next)) {
-          return;
-        }
+  const stepValue = (direction: 1 | -1) => {
+    const baseValue = numberFromInput(draft);
+    const next = clamp(baseValue + direction * (step ?? 1), min ?? Number.NEGATIVE_INFINITY, max ?? Number.POSITIVE_INFINITY);
+    setDraft(formatInputValue(next));
+    onChange(next);
+  };
 
-        setDraft(next);
-        commit(next);
-      }}
-      onBlur={() => {
-        const next = numberFromInput(draft);
-        onChange(next);
-        setDraft(formatInputValue(next));
-      }}
-      aria-valuemin={min}
-      aria-valuemax={max}
-      data-step={step}
-    />
+  return (
+    <span className="decimal-input-wrap">
+      <input
+        ref={inputRef}
+        aria-label={label}
+        type="text"
+        inputMode="decimal"
+        pattern="[0-9]*[,.]?[0-9]*"
+        value={draft}
+        onChange={(event) => {
+          const next = event.target.value;
+          if (!decimalPattern.test(next)) {
+            return;
+          }
+
+          setDraft(next);
+          commit(next);
+        }}
+        onBlur={() => {
+          const next = numberFromInput(draft);
+          onChange(next);
+          setDraft(formatInputValue(next));
+        }}
+        aria-valuemin={min}
+        aria-valuemax={max}
+        data-step={step}
+      />
+      <span className="stepper-buttons" aria-hidden="false">
+        <button type="button" aria-label={`${label} erhöhen`} onClick={() => stepValue(1)}>▲</button>
+        <button type="button" aria-label={`${label} verringern`} onClick={() => stepValue(-1)}>▼</button>
+      </span>
+    </span>
   );
 };
 
@@ -139,9 +158,9 @@ const NumberField = ({
   </label>
 );
 
-const Kpi = ({ label, value, positive = false }: { label: string; value: string; positive?: boolean }) => (
+const Kpi = ({ label, value, icon, positive = false }: { label: string; value: string; icon?: React.ReactNode; positive?: boolean }) => (
   <div className={`kpi ${positive ? 'positive' : ''}`}>
-    <span>{label}</span>
+    <span>{icon}{label}</span>
     <strong>{value}</strong>
   </div>
 );
@@ -462,13 +481,24 @@ const StickyResults = ({
       <span><Zap aria-hidden="true" /> Ergebnisse</span>
     </div>
     <div className="kpi-grid">
-      <Kpi label="Zusätzliche Reichweite" value={formatKm(result.addedRangeKm)} />
-      <Kpi label="Reichweite nach Laden" value={formatKm(result.rangeAfterChargeKm)} />
-      <Kpi label="Ladekosten" value={formatCurrency(result.chargeCostEuro)} />
-      <Kpi label="Preis pro 100 km" value={formatCurrency(result.pricePer100KmEuro)} />
-      <Kpi label="Ersparnis für Ladung" value={formatCurrency(result.savingForChargeEuro)} positive={result.savingForChargeEuro > 0} />
-      <Kpi label="Ersparnis auf 100 km" value={formatCurrency(result.savingPer100KmEuro)} positive={result.savingPer100KmEuro > 0} />
-      <Kpi label="Ladevolumen" value={formatKwh(result.chargeVolumeKwh)} />
+      <Kpi icon={<Route aria-hidden="true" />} label="Zusätzliche Reichweite" value={formatKm(result.addedRangeKm)} />
+      <Kpi icon={<BatteryFull aria-hidden="true" />} label="Reichweite nach Laden" value={formatKm(result.rangeAfterChargeKm)} />
+      <Kpi icon={<Wallet aria-hidden="true" />} label="Ladekosten" value={formatCurrency(result.chargeCostEuro)} />
+      <Kpi icon={<Tags aria-hidden="true" />} label="Preis pro 100 km" value={formatCurrency(result.pricePer100KmEuro)} />
+      <Kpi
+        icon={<Coins aria-hidden="true" />}
+        label="Ersparnis für Ladung"
+        value={formatCurrency(result.savingForChargeEuro)}
+        positive={result.savingForChargeEuro > 0}
+      />
+      <Kpi
+        icon={<TrendingUp aria-hidden="true" />}
+        label="Ersparnis auf 100 km"
+        value={formatCurrency(result.savingPer100KmEuro)}
+        positive={result.savingPer100KmEuro > 0}
+      />
+      <Kpi icon={<Zap aria-hidden="true" />} label="Ladevolumen" value={formatKwh(result.chargeVolumeKwh)} />
+      <Kpi icon={<Clock3 aria-hidden="true" />} label="Ladezeit" value={formatClockHours(result.chargeTimeHours)} />
     </div>
     <button className="save-button" type="button" disabled={saveStatus === 'saving'} onClick={onSave}>
       <Save aria-hidden="true" />

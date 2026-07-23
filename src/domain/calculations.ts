@@ -46,6 +46,7 @@ export const calculateChargeResult = (settings: AppSettings, inputs: DashboardIn
   const neededVolumeKwh = roundTo(Math.max(targetEnergyKwh - currentEnergyKwh, 0), 2);
   const selectedVolume = valueFromSelection(inputs.chargeVolume, settings.presets.chargeVolume);
   const chargeVolumeKwh = Math.min(Math.max(selectedVolume, 0), neededVolumeKwh);
+  const chargeTimeHours = selectedVolume > 0 ? roundTo(neededVolumeKwh / selectedVolume, 2) : 0;
   const consumptionKwh100Km = Math.max(valueFromSelection(inputs.consumption, settings.presets.consumption), 0);
   const electricityPricePerKwh = Math.max(valueFromSelection(inputs.electricityPrice, settings.presets.electricityPrice), 0);
   const chargeCostEuro = roundTo(chargeVolumeKwh * electricityPricePerKwh, 2);
@@ -70,6 +71,7 @@ export const calculateChargeResult = (settings: AppSettings, inputs: DashboardIn
     combustionPricePer100KmEuro,
     savingForChargeEuro,
     savingPer100KmEuro,
+    chargeTimeHours,
   };
 };
 
@@ -93,4 +95,5 @@ export const toSavedChargeProcess = (
   pricePer100KmEuro: result.pricePer100KmEuro,
   savingForChargeEuro: result.savingForChargeEuro,
   savingPer100KmEuro: result.savingPer100KmEuro,
+  chargeTimeHours: result.chargeTimeHours,
 });
