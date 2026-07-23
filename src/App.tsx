@@ -7,6 +7,7 @@ import {
   Edit3,
   Gauge,
   Info,
+  Pin,
   Plus,
   RotateCcw,
   Save,
@@ -15,7 +16,7 @@ import {
   Zap,
 } from 'lucide-react';
 import type React from 'react';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { calculateChargeResult, clamp, toSavedChargeProcess } from './domain/calculations';
 import { makePreset } from './domain/defaults';
 import { formatClockHours, formatCurrency, formatKm, formatKwh, formatPricePerKwh } from './domain/formatting';
@@ -37,6 +38,74 @@ const groupMeta: Record<PresetGroup, { title: string; unit: string }> = {
 const numberFromInput = (value: string): number => {
   const parsed = Number(value.replace(',', '.'));
   return Number.isFinite(parsed) ? parsed : 0;
+};
+
+const decimalPattern = /^\d*([,.]\d*)?$/;
+
+const formatInputValue = (value: number): string => {
+  const safeValue = Number.isFinite(value) ? value : 0;
+  return Number.isInteger(safeValue) ? String(safeValue) : String(safeValue).replace('.', ',');
+};
+
+const DecimalInput = ({
+  label,
+  value,
+  min,
+  max,
+  step,
+  onChange,
+}: {
+  label: string;
+  value: number;
+  min?: number;
+  max?: number;
+  step?: number;
+  onChange: (value: number) => void;
+}) => {
+  const inputRef = useRef<HTMLInputElement>(null);
+  const [draft, setDraft] = useState(() => formatInputValue(value));
+
+  useEffect(() => {
+    if (document.activeElement !== inputRef.current) {
+      setDraft(formatInputValue(value));
+    }
+  }, [value]);
+
+  const commit = (rawValue: string) => {
+    if (rawValue === '' || rawValue === ',' || rawValue === '.') {
+      return;
+    }
+
+    onChange(numberFromInput(rawValue));
+  };
+
+  return (
+    <input
+      ref={inputRef}
+      aria-label={label}
+      type="text"
+      inputMode="decimal"
+      pattern="[0-9]*[,.]?[0-9]*"
+      value={draft}
+      onChange={(event) => {
+        const next = event.target.value;
+        if (!decimalPattern.test(next)) {
+          return;
+        }
+
+        setDraft(next);
+        commit(next);
+      }}
+      onBlur={() => {
+        const next = numberFromInput(draft);
+        onChange(next);
+        setDraft(formatInputValue(next));
+      }}
+      aria-valuemin={min}
+      aria-valuemax={max}
+      data-step={step}
+    />
+  );
 };
 
 const NumberField = ({
@@ -61,15 +130,7 @@ const NumberField = ({
   <label className={`number-field ${tone}`}>
     <span>{label}</span>
     <span className="number-control">
-      <input
-        type="number"
-        inputMode="decimal"
-        value={Number.isInteger(value) ? value : String(value)}
-        min={min}
-        max={max}
-        step={step}
-        onChange={(event) => onChange(numberFromInput(event.target.value))}
-      />
+      <DecimalInput label={label} value={value} min={min} max={max} step={step} onChange={onChange} />
       {unit ? <b>{unit}</b> : null}
     </span>
   </label>
@@ -123,6 +184,7 @@ const displayValueForSelection = (selection: PresetSelection, presets: Preset[])
 export const App = () => {
   const [state, setState] = useState<AppState>(() => loadState());
   const [view, setView] = useState<PageView>('dashboard');
+  const [resultsPinned, setResultsPinned] = useState(true);
   const [saveStatus, setSaveStatus] = useState<SaveStatus>('idle');
   const [saveMessage, setSaveMessage] = useState('');
 
@@ -238,8 +300,27 @@ export const App = () => {
     }
   };
 
+  const toggleResultsPin = () => {
+    setResultsPinned((current) => {
+      const next = !current;
+      if (next) {
+        setView('dashboard');
+      }
+      return next;
+    });
+  };
+
   return (
     <main className="phone-shell">
+      <button
+        className={`floating-pin ${resultsPinned ? 'active' : ''}`}
+        type="button"
+        aria-pressed={resultsPinned}
+        aria-label={resultsPinned ? 'Ergebnisbereich lösen' : 'Ergebnisbereich anheften und Dashboard öffnen'}
+        onClick={toggleResultsPin}
+      >
+        <Pin aria-hidden="true" />
+      </button>
       {view === 'dashboard' ? (
         <DashboardPage
           state={state}
@@ -247,6 +328,7 @@ export const App = () => {
           issues={issues}
           saveStatus={saveStatus}
           saveMessage={saveMessage}
+          resultsPinned={resultsPinned}
           onSave={saveProcess}
           onSettings={() => setView('settings')}
           onDashboardChange={patchDashboard}
@@ -277,6 +359,7 @@ const DashboardPage = ({
   issues,
   saveStatus,
   saveMessage,
+  resultsPinned,
   onSave,
   onSettings,
   onDashboardChange,
@@ -288,6 +371,7 @@ const DashboardPage = ({
   issues: ReturnType<typeof validateState>;
   saveStatus: SaveStatus;
   saveMessage: string;
+  resultsPinned: boolean;
   onSave: () => void;
   onSettings: () => void;
   onDashboardChange: (patch: Partial<DashboardInputs>) => void;
@@ -305,7 +389,7 @@ const DashboardPage = ({
       </button>
     </header>
 
-    <StickyResults result={result} saveStatus={saveStatus} saveMessage={saveMessage} onSave={onSave} />
+    <StickyResults result={result} saveStatus={saveStatus} saveMessage={saveMessage} resultsPinned={resultsPinned} onSave={onSave} />
 
     {issues.length > 0 ? (
       <section className="validation-box" aria-live="polite">
@@ -339,17 +423,18 @@ const StickyResults = ({
   result,
   saveStatus,
   saveMessage,
+  resultsPinned,
   onSave,
 }: {
   result: ReturnType<typeof calculateChargeResult>;
   saveStatus: SaveStatus;
   saveMessage: string;
+  resultsPinned: boolean;
   onSave: () => void;
 }) => (
-  <section className="sticky-results" aria-label="Ergebnisse">
+  <section className={`sticky-results ${resultsPinned ? 'pinned' : 'unpinned'}`} aria-label="Ergebnisse">
     <div className="results-title">
       <span><Zap aria-hidden="true" /> Ergebnisse</span>
-      <b>Angeheftet</b>
     </div>
     <div className="kpi-grid">
       <Kpi label="Zusätzliche Reichweite" value={formatKm(result.addedRangeKm)} />
@@ -676,13 +761,13 @@ const PresetEditor = ({
             value={preset.label}
             onChange={(event) => onChange(group, preset.id, { label: event.target.value })}
           />
-          <input
-            aria-label={`${preset.label} Wert`}
-            type="number"
-            inputMode="decimal"
-            step={group === 'electricityPrice' ? 0.01 : 0.1}
+          <DecimalInput
+            label={`${preset.label} Wert`}
             value={preset.value}
-            onChange={(event) => onChange(group, preset.id, { value: numberFromInput(event.target.value) })}
+            min={0}
+            max={group === 'electricityPrice' ? 5 : 350}
+            step={group === 'electricityPrice' ? 0.01 : 0.1}
+            onChange={(value) => onChange(group, preset.id, { value })}
           />
           <span>{meta.unit}</span>
           <button type="button" aria-label={`${preset.label} löschen`} onClick={() => onDelete(group, preset.id)}>
