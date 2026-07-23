@@ -1,4 +1,4 @@
-const CACHE_NAME = 'e-auto-rechner-v5';
+const CACHE_NAME = 'e-auto-rechner-v6';
 const scope = self.registration.scope;
 const APP_ASSETS = [scope, `${scope}index.html`, `${scope}manifest.webmanifest`, `${scope}icon.svg`];
 

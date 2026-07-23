@@ -19,12 +19,26 @@ interface WindowWithSavePicker extends Window {
   showSaveFilePicker?: (options: SaveFilePickerOptions) => Promise<FileSystemFileHandle>;
 }
 
-export const saveCsvFile = async (filename: string, csv: string): Promise<'picker' | 'download'> => {
+export type CsvFileTarget = {
+  handle: FileSystemFileHandle;
+};
+
+export type CsvSaveResult = {
+  mode: 'picker' | 'download';
+  target: CsvFileTarget | null;
+};
+
+export const saveCsvFile = async (
+  filename: string,
+  csv: string,
+  target: CsvFileTarget | null = null,
+): Promise<CsvSaveResult> => {
   const blob = new Blob(['\ufeff', csv], { type: 'text/csv;charset=utf-8' });
+  let handle = target?.handle ?? null;
   const picker = (window as WindowWithSavePicker).showSaveFilePicker;
 
-  if (picker) {
-    const handle = await picker({
+  if (handle || picker) {
+    handle ??= await picker!({
       suggestedName: filename,
       types: [
         {
@@ -36,7 +50,7 @@ export const saveCsvFile = async (filename: string, csv: string): Promise<'picke
     const writable = await handle.createWritable();
     await writable.write(blob);
     await writable.close();
-    return 'picker';
+    return { mode: 'picker', target: { handle } };
   }
 
   const url = URL.createObjectURL(blob);
@@ -48,5 +62,5 @@ export const saveCsvFile = async (filename: string, csv: string): Promise<'picke
   link.click();
   link.remove();
   URL.revokeObjectURL(url);
-  return 'download';
+  return { mode: 'download', target: null };
 };

@@ -18,10 +18,11 @@ import {
 import type React from 'react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { calculateChargeResult, clamp, toSavedChargeProcess } from './domain/calculations';
-import { makeCsvFilename, savedProcessToCsv, selectedDashboardSummary } from './domain/csvExport';
+import { csvRowsToDocument, makeCsvFilename, savedProcessToCsvRow, selectedDashboardSummary } from './domain/csvExport';
 import type { DashboardSummaryItem } from './domain/csvExport';
 import { makePreset } from './domain/defaults';
 import { saveCsvFile } from './domain/fileSave';
+import type { CsvFileTarget } from './domain/fileSave';
 import { formatCurrency, formatKm, formatKwh, formatPricePerKwh } from './domain/formatting';
 import { loadSavedProcesses, loadState, resetStoredState, saveState } from './domain/storage';
 import { validateState } from './domain/validation';
@@ -189,6 +190,9 @@ export const App = () => {
   const [resultsPinned, setResultsPinned] = useState(true);
   const [saveStatus, setSaveStatus] = useState<SaveStatus>('idle');
   const [saveMessage, setSaveMessage] = useState('');
+  const csvRowsRef = useRef<string[][]>([]);
+  const csvTargetRef = useRef<CsvFileTarget | null>(null);
+  const csvFilenameRef = useRef<string | null>(null);
 
   const result = useMemo(() => calculateChargeResult(state.settings, state.dashboard), [state.settings, state.dashboard]);
   const issues = useMemo(() => validateState(state), [state]);
@@ -276,14 +280,18 @@ export const App = () => {
 
     try {
       const savedProcess = toSavedChargeProcess(state.settings, state.dashboard, result);
-      const csv = savedProcessToCsv(savedProcess, state.settings, state.dashboard, result);
-      const saveMode = await saveCsvFile(makeCsvFilename(), csv);
+      const nextRows = [...csvRowsRef.current, savedProcessToCsvRow(savedProcess, state.settings, state.dashboard, result)];
+      const csv = csvRowsToDocument(nextRows);
+      csvFilenameRef.current ??= makeCsvFilename(new Date(savedProcess.timestamp));
+      const saveResult = await saveCsvFile(csvFilenameRef.current, csv, csvTargetRef.current);
+      csvRowsRef.current = nextRows;
+      csvTargetRef.current = saveResult.target;
       setState((current) => ({
         ...current,
         savedProcesses: [savedProcess, ...current.savedProcesses],
       }));
       setSaveStatus('success');
-      setSaveMessage(saveMode === 'picker' ? 'CSV-Datei gespeichert.' : 'CSV-Datei als Download bereitgestellt.');
+      setSaveMessage(saveResult.mode === 'picker' ? 'CSV-Datei fortgeschrieben.' : 'Aktualisierte CSV heruntergeladen.');
       window.setTimeout(() => setSaveStatus('idle'), 1800);
     } catch (error) {
       if (error instanceof DOMException && error.name === 'AbortError') {
@@ -474,7 +482,7 @@ const StickyResults = ({
         </span>
       ))}
     </div>
-    <p className={`save-message ${saveStatus}`}>{saveMessage || 'Speichert den aktuellen Ladevorgang als CSV-Datei.'}</p>
+    {saveMessage ? <p className={`save-message ${saveStatus}`}>{saveMessage}</p> : null}
   </section>
 );
 

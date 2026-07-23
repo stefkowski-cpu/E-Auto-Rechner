@@ -6,7 +6,7 @@ export type DashboardSummaryItem = {
   value: string;
 };
 
-export const makeCsvFilename = (date = new Date()): string => {
+export const compactTimestamp = (date = new Date()): string => {
   const part = (value: number) => value.toString().padStart(2, '0');
   const year = part(date.getFullYear() % 100);
   const month = part(date.getMonth() + 1);
@@ -14,8 +14,10 @@ export const makeCsvFilename = (date = new Date()): string => {
   const hours = part(date.getHours());
   const minutes = part(date.getMinutes());
 
-  return `KOna-Rechner_${year}${month}${day}${hours}${minutes}.csv`;
+  return `${year}${month}${day}${hours}${minutes}`;
 };
+
+export const makeCsvFilename = (date = new Date()): string => `KOna-Rechner_${compactTimestamp(date)}.csv`;
 
 const csvNumber = (value: number): string => {
   const safeValue = Number.isFinite(value) ? value : 0;
@@ -40,6 +42,7 @@ export const selectedDashboardSummary = (
   dashboard: DashboardInputs,
   result: ChargeResult,
 ): DashboardSummaryItem[] => [
+  { label: 'Ist', value: `${csvNumber(dashboard.currentSocPercent)} %` },
   { label: 'Ziel', value: `${csvNumber(result.targetSocPercent)} % (+${csvNumber(result.additionalSocPercent)})` },
   {
     label: 'Volumen',
@@ -59,34 +62,63 @@ export const selectedDashboardSummary = (
   },
 ];
 
+const csvHeader = [
+  'Zeitstempel',
+  'ID',
+  'Kilometerstand',
+  'Ladezustand IST (%)',
+  'Ladezustand SOLL (%)',
+  'Zusätzliche Prozentpunkte',
+  'Ziel-Auswahl',
+  'Ladevolumen-Auswahl',
+  'Ladevolumen (kWh)',
+  'Strompreis-Auswahl',
+  'Strompreis (EUR/kWh)',
+  'Verbrauch-Auswahl',
+  'Verbrauch (kWh/100 km)',
+  'Zusätzliche Reichweite (km)',
+  'Reichweite nach Laden (km)',
+  'Ladekosten (EUR)',
+  'Preis pro 100 km (EUR)',
+  'Verbrenner pro 100 km (EUR)',
+  'Ersparnis für Ladung (EUR)',
+  'Ersparnis auf 100 km (EUR)',
+];
+
+export const savedProcessToCsvRow = (
+  process: SavedChargeProcess,
+  settings: AppSettings,
+  dashboard: DashboardInputs,
+  result: ChargeResult,
+): string[] => [
+  compactTimestamp(new Date(process.timestamp)),
+  process.id,
+  csvNumber(process.odometerKm),
+  csvNumber(process.currentSocPercent),
+  csvNumber(process.targetSocPercent),
+  csvNumber(process.additionalSocPercent),
+  dashboard.targetMode === 'target' ? `${dashboard.targetSocPercent} %` : 'individuell zusätzlich',
+  selectedLabel(dashboard.chargeVolume, settings.presets.chargeVolume),
+  csvNumber(process.chargeVolumeKwh),
+  selectedLabel(dashboard.electricityPrice, settings.presets.electricityPrice),
+  csvNumber(process.electricityPricePerKwh),
+  selectedLabel(dashboard.consumption, settings.presets.consumption),
+  csvNumber(process.consumptionKwh100Km),
+  csvNumber(process.addedRangeKm),
+  csvNumber(process.rangeAfterChargeKm),
+  csvNumber(process.chargeCostEuro),
+  csvNumber(process.pricePer100KmEuro),
+  csvNumber(result.combustionPricePer100KmEuro),
+  csvNumber(process.savingForChargeEuro),
+  csvNumber(process.savingPer100KmEuro),
+];
+
+export const csvRowsToDocument = (rows: string[][]): string =>
+  [csvHeader, ...rows].map((row) => row.map(csvEscape).join(';')).join('\r\n');
+
 export const savedProcessToCsv = (
   process: SavedChargeProcess,
   settings: AppSettings,
   dashboard: DashboardInputs,
   result: ChargeResult,
-): string => {
-  const rows: Array<[string, string | number]> = [
-    ['ID', process.id],
-    ['Zeitstempel', process.timestamp],
-    ['Kilometerstand', process.odometerKm],
-    ['Ladezustand IST (%)', process.currentSocPercent],
-    ['Ladezustand SOLL (%)', process.targetSocPercent],
-    ['Zusätzliche Prozentpunkte', process.additionalSocPercent],
-    ['Ziel-Auswahl', dashboard.targetMode === 'target' ? `${dashboard.targetSocPercent} %` : 'individuell zusätzlich'],
-    ['Ladevolumen-Auswahl', selectedLabel(dashboard.chargeVolume, settings.presets.chargeVolume)],
-    ['Ladevolumen (kWh)', process.chargeVolumeKwh],
-    ['Strompreis-Auswahl', selectedLabel(dashboard.electricityPrice, settings.presets.electricityPrice)],
-    ['Strompreis (EUR/kWh)', process.electricityPricePerKwh],
-    ['Verbrauch-Auswahl', selectedLabel(dashboard.consumption, settings.presets.consumption)],
-    ['Verbrauch (kWh/100 km)', process.consumptionKwh100Km],
-    ['Zusätzliche Reichweite (km)', process.addedRangeKm],
-    ['Reichweite nach Laden (km)', process.rangeAfterChargeKm],
-    ['Ladekosten (EUR)', process.chargeCostEuro],
-    ['Preis pro 100 km (EUR)', process.pricePer100KmEuro],
-    ['Verbrenner pro 100 km (EUR)', result.combustionPricePer100KmEuro],
-    ['Ersparnis für Ladung (EUR)', process.savingForChargeEuro],
-    ['Ersparnis auf 100 km (EUR)', process.savingPer100KmEuro],
-  ];
-
-  return ['Feld;Wert', ...rows.map(([label, value]) => `${csvEscape(label)};${csvEscape(value)}`)].join('\r\n');
-};
+): string => csvRowsToDocument([savedProcessToCsvRow(process, settings, dashboard, result)]);

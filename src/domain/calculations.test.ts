@@ -9,7 +9,7 @@ import {
   toSavedChargeProcess,
   valueFromSelection,
 } from './calculations';
-import { makeCsvFilename, savedProcessToCsv, selectedDashboardSummary } from './csvExport';
+import { csvRowsToDocument, makeCsvFilename, savedProcessToCsvRow, selectedDashboardSummary } from './csvExport';
 import { loadState } from './storage';
 import { validateState } from './validation';
 
@@ -103,18 +103,28 @@ describe('wireframe charge calculations', () => {
   it('exports the saved process as semicolon CSV with German decimals', () => {
     const result = calculateChargeResult(defaultSettings, defaultDashboardInputs);
     const saved = toSavedChargeProcess(defaultSettings, defaultDashboardInputs, result);
-    const csv = savedProcessToCsv(saved, defaultSettings, defaultDashboardInputs, result);
+    const row = savedProcessToCsvRow(saved, defaultSettings, defaultDashboardInputs, result);
+    const csv = csvRowsToDocument([row]);
 
-    expect(csv).toContain('Feld;Wert');
-    expect(csv).toContain('"Ladekosten (EUR)";"');
-    expect(csv).toContain('"Strompreis (EUR/kWh)";"0,19"');
+    expect(csv).toContain('"Zeitstempel";"ID";"Kilometerstand"');
+    expect(csv).toContain('"Ladekosten (EUR)"');
+    expect(csv).toContain('"0,19"');
+  });
+
+  it('continues a CSV document with one row per saved process', () => {
+    const result = calculateChargeResult(defaultSettings, defaultDashboardInputs);
+    const first = savedProcessToCsvRow(toSavedChargeProcess(defaultSettings, defaultDashboardInputs, result), defaultSettings, defaultDashboardInputs, result);
+    const second = savedProcessToCsvRow(toSavedChargeProcess(defaultSettings, defaultDashboardInputs, result), defaultSettings, defaultDashboardInputs, result);
+    const csv = csvRowsToDocument([first, second]);
+
+    expect(csv.split('\r\n')).toHaveLength(3);
   });
 
   it('summarizes selected dashboard values for the pinned result area', () => {
     const result = calculateChargeResult(defaultSettings, defaultDashboardInputs);
     const summary = selectedDashboardSummary(defaultSettings, defaultDashboardInputs, result);
 
-    expect(summary.map((item) => item.label)).toEqual(['Ziel', 'Volumen', 'Strom', 'Verbrauch']);
+    expect(summary.map((item) => item.label)).toEqual(['Ist', 'Ziel', 'Volumen', 'Strom', 'Verbrauch']);
   });
 });
 
