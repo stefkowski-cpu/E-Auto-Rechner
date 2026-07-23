@@ -1,4 +1,4 @@
-const CACHE_NAME = 'e-auto-rechner-v1';
+const CACHE_NAME = 'e-auto-rechner-v2';
 const scope = self.registration.scope;
 const APP_ASSETS = [scope, `${scope}index.html`, `${scope}manifest.webmanifest`, `${scope}icon.svg`];
 
@@ -18,6 +18,19 @@ self.addEventListener('activate', (event) => {
 
 self.addEventListener('fetch', (event) => {
   if (event.request.method !== 'GET') {
+    return;
+  }
+
+  if (event.request.mode === 'navigate' || event.request.headers.get('accept')?.includes('text/html')) {
+    event.respondWith(
+      fetch(event.request)
+        .then((response) => {
+          const copy = response.clone();
+          caches.open(CACHE_NAME).then((cache) => cache.put(`${scope}index.html`, copy));
+          return response;
+        })
+        .catch(() => caches.match(`${scope}index.html`)),
+    );
     return;
   }
 
