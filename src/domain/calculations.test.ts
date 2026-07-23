@@ -9,6 +9,7 @@ import {
   toSavedChargeProcess,
   valueFromSelection,
 } from './calculations';
+import { makeCsvFilename, savedProcessToCsv, selectedDashboardSummary } from './csvExport';
 import { loadState } from './storage';
 import { validateState } from './validation';
 
@@ -95,6 +96,29 @@ describe('wireframe charge calculations', () => {
     expect(saved.timestamp).toBeTruthy();
     expect(saved.odometerKm).toBe(defaultDashboardInputs.odometerKm);
     expect(saved.chargeCostEuro).toBe(result.chargeCostEuro);
+  });
+
+  it('creates the requested CSV filename schema', () => {
+    expect(makeCsvFilename(new Date(2026, 6, 24, 9, 5))).toBe('KOna-Rechner_2607240905.csv');
+  });
+
+  it('exports the saved process as semicolon CSV with German decimals', () => {
+    const result = calculateChargeResult(defaultSettings, defaultDashboardInputs);
+    const saved = toSavedChargeProcess(defaultSettings, defaultDashboardInputs, result);
+    const csv = savedProcessToCsv(saved, defaultSettings, defaultDashboardInputs, result);
+
+    expect(csv).toContain('Feld;Wert');
+    expect(csv).toContain('"Ladekosten (EUR)";"');
+    expect(csv).toContain('"Strompreis (EUR/kWh)";"0,19"');
+  });
+
+  it('summarizes selected dashboard values for the pinned result area', () => {
+    const result = calculateChargeResult(defaultSettings, defaultDashboardInputs);
+    const summary = selectedDashboardSummary(defaultSettings, defaultDashboardInputs, result);
+
+    expect(summary.join(' ')).toContain('Ziel');
+    expect(summary.join(' ')).toContain('Strom');
+    expect(summary.join(' ')).toContain('Verbrauch');
   });
 });
 

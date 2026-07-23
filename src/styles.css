@@ -277,6 +277,15 @@ h2 {
   height: 22px;
 }
 
+.result-input-summary {
+  margin: 6px 2px 0;
+  color: var(--muted);
+  font-size: 0.66rem;
+  font-weight: 750;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+
 .save-message {
   margin-top: 8px;
   color: var(--muted);

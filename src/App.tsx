@@ -18,9 +18,11 @@ import {
 import type React from 'react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { calculateChargeResult, clamp, toSavedChargeProcess } from './domain/calculations';
+import { makeCsvFilename, savedProcessToCsv, selectedDashboardSummary } from './domain/csvExport';
 import { makePreset } from './domain/defaults';
+import { saveCsvFile } from './domain/fileSave';
 import { formatClockHours, formatCurrency, formatKm, formatKwh, formatPricePerKwh } from './domain/formatting';
-import { loadSavedProcesses, loadState, resetStoredState, saveChargeProcess, saveState } from './domain/storage';
+import { loadSavedProcesses, loadState, resetStoredState, saveState } from './domain/storage';
 import { validateState } from './domain/validation';
 import type { AppSettings, AppState, DashboardInputs, PageView, Preset, PresetGroup, PresetSelection } from './types';
 
@@ -270,19 +272,26 @@ export const App = () => {
     }
 
     setSaveStatus('saving');
-    setSaveMessage('Speichere Vorgang...');
+    setSaveMessage('CSV-Datei wird vorbereitet...');
 
     try {
       const savedProcess = toSavedChargeProcess(state.settings, state.dashboard, result);
-      await saveChargeProcess(savedProcess);
+      const csv = savedProcessToCsv(savedProcess, state.settings, state.dashboard, result);
+      const saveMode = await saveCsvFile(makeCsvFilename(), csv);
       setState((current) => ({
         ...current,
         savedProcesses: [savedProcess, ...current.savedProcesses],
       }));
       setSaveStatus('success');
-      setSaveMessage('Vorgang gespeichert.');
+      setSaveMessage(saveMode === 'picker' ? 'CSV-Datei gespeichert.' : 'CSV-Datei als Download bereitgestellt.');
       window.setTimeout(() => setSaveStatus('idle'), 1800);
-    } catch {
+    } catch (error) {
+      if (error instanceof DOMException && error.name === 'AbortError') {
+        setSaveStatus('idle');
+        setSaveMessage('Speichern abgebrochen.');
+        return;
+      }
+
       setSaveStatus('error');
       setSaveMessage('Speichern war nicht möglich.');
     }
@@ -389,7 +398,14 @@ const DashboardPage = ({
       </button>
     </header>
 
-    <StickyResults result={result} saveStatus={saveStatus} saveMessage={saveMessage} resultsPinned={resultsPinned} onSave={onSave} />
+    <StickyResults
+      result={result}
+      summary={selectedDashboardSummary(state.settings, state.dashboard, result)}
+      saveStatus={saveStatus}
+      saveMessage={saveMessage}
+      resultsPinned={resultsPinned}
+      onSave={onSave}
+    />
 
     {issues.length > 0 ? (
       <section className="validation-box" aria-live="polite">
@@ -421,12 +437,14 @@ const DashboardPage = ({
 
 const StickyResults = ({
   result,
+  summary,
   saveStatus,
   saveMessage,
   resultsPinned,
   onSave,
 }: {
   result: ReturnType<typeof calculateChargeResult>;
+  summary: string[];
   saveStatus: SaveStatus;
   saveMessage: string;
   resultsPinned: boolean;
@@ -450,7 +468,8 @@ const StickyResults = ({
       <Save aria-hidden="true" />
       {saveStatus === 'saving' ? 'Speichert...' : 'Vorgang speichern'}
     </button>
-    <p className={`save-message ${saveStatus}`}>{saveMessage || 'Speichert den aktuellen Ladevorgang mit allen Eingaben und Ergebnissen.'}</p>
+    <p className="result-input-summary">{summary.join(' · ')}</p>
+    <p className={`save-message ${saveStatus}`}>{saveMessage || 'Speichert den aktuellen Ladevorgang als CSV-Datei.'}</p>
   </section>
 );
 
