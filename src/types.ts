@@ -1,6 +1,6 @@
 export type PageView = 'dashboard' | 'settings';
 export type ThemeMode = 'light' | 'dark' | 'system';
-export type PresetGroup = 'chargeVolume' | 'chargePower' | 'electricityPrice' | 'consumption';
+export type PresetGroup = 'chargeVolume' | 'electricityPrice' | 'consumption';
 export type SelectionMode = 'preset' | 'custom';
 
 export interface Preset {
@@ -15,7 +15,6 @@ export interface AppSettings {
   petrolConsumptionL100Km: number;
   presets: {
     chargeVolume: Preset[];
-    chargePower: Preset[];
     electricityPrice: Preset[];
     consumption: Preset[];
   };
@@ -34,7 +33,6 @@ export interface DashboardInputs {
   targetSocPercent: number;
   additionalSocPercent: number;
   chargeVolume: PresetSelection;
-  chargePower: PresetSelection;
   electricityPrice: PresetSelection;
   consumption: PresetSelection;
 }
@@ -53,7 +51,6 @@ export interface ChargeResult {
   combustionPricePer100KmEuro: number;
   savingForChargeEuro: number;
   savingPer100KmEuro: number;
-  timeToFullHours: number;
 }
 
 export interface SavedChargeProcess {
@@ -64,10 +61,8 @@ export interface SavedChargeProcess {
   targetSocPercent: number;
   additionalSocPercent: number;
   consumptionKwh100Km: number;
-  chargePowerKw: number;
   electricityPricePerKwh: number;
   chargeVolumeKwh: number;
-  timeToFullHours: number;
   addedRangeKm: number;
   rangeAfterChargeKm: number;
   chargeCostEuro: number;

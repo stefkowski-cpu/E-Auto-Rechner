@@ -47,7 +47,6 @@ export const calculateChargeResult = (settings: AppSettings, inputs: DashboardIn
   const selectedVolume = valueFromSelection(inputs.chargeVolume, settings.presets.chargeVolume);
   const chargeVolumeKwh = Math.min(Math.max(selectedVolume, 0), neededVolumeKwh);
   const consumptionKwh100Km = Math.max(valueFromSelection(inputs.consumption, settings.presets.consumption), 0);
-  const chargePowerKw = Math.max(valueFromSelection(inputs.chargePower, settings.presets.chargePower), 0);
   const electricityPricePerKwh = Math.max(valueFromSelection(inputs.electricityPrice, settings.presets.electricityPrice), 0);
   const chargeCostEuro = roundTo(chargeVolumeKwh * electricityPricePerKwh, 2);
   const addedRangeKm = rangeFromEnergy(chargeVolumeKwh, consumptionKwh100Km);
@@ -56,7 +55,6 @@ export const calculateChargeResult = (settings: AppSettings, inputs: DashboardIn
   const combustionPricePer100KmEuro = roundTo(settings.petrolConsumptionL100Km * settings.petrolPricePerLiter, 2);
   const savingPer100KmEuro = roundTo(Math.max(combustionPricePer100KmEuro - pricePer100KmEuro, 0), 2);
   const savingForChargeEuro = roundTo((addedRangeKm / 100) * savingPer100KmEuro, 2);
-  const timeToFullHours = chargePowerKw > 0 ? roundTo(neededVolumeKwh / chargePowerKw, 2) : 0;
 
   return {
     targetSocPercent,
@@ -72,7 +70,6 @@ export const calculateChargeResult = (settings: AppSettings, inputs: DashboardIn
     combustionPricePer100KmEuro,
     savingForChargeEuro,
     savingPer100KmEuro,
-    timeToFullHours,
   };
 };
 
@@ -88,10 +85,8 @@ export const toSavedChargeProcess = (
   targetSocPercent: result.targetSocPercent,
   additionalSocPercent: result.additionalSocPercent,
   consumptionKwh100Km: valueFromSelection(inputs.consumption, settings.presets.consumption),
-  chargePowerKw: valueFromSelection(inputs.chargePower, settings.presets.chargePower),
   electricityPricePerKwh: valueFromSelection(inputs.electricityPrice, settings.presets.electricityPrice),
   chargeVolumeKwh: result.chargeVolumeKwh,
-  timeToFullHours: result.timeToFullHours,
   addedRangeKm: result.addedRangeKm,
   rangeAfterChargeKm: result.rangeAfterChargeKm,
   chargeCostEuro: result.chargeCostEuro,

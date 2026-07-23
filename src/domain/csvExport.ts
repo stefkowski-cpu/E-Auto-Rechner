@@ -1,6 +1,11 @@
 import { valueFromSelection } from './calculations';
 import type { AppSettings, ChargeResult, DashboardInputs, Preset, PresetSelection, SavedChargeProcess } from '../types';
 
+export type DashboardSummaryItem = {
+  label: string;
+  value: string;
+};
+
 export const makeCsvFilename = (date = new Date()): string => {
   const part = (value: number) => value.toString().padStart(2, '0');
   const year = part(date.getFullYear() % 100);
@@ -34,18 +39,24 @@ export const selectedDashboardSummary = (
   settings: AppSettings,
   dashboard: DashboardInputs,
   result: ChargeResult,
-): string[] => [
-  `Ziel ${csvNumber(result.targetSocPercent)} % (+${csvNumber(result.additionalSocPercent)} %-Punkte)`,
-  `Volumen ${selectedLabel(dashboard.chargeVolume, settings.presets.chargeVolume)}: ${csvNumber(result.chargeVolumeKwh)} kWh`,
-  `Leistung ${selectedLabel(dashboard.chargePower, settings.presets.chargePower)}: ${csvNumber(
-    valueFromSelection(dashboard.chargePower, settings.presets.chargePower),
-  )} kW`,
-  `Strom ${selectedLabel(dashboard.electricityPrice, settings.presets.electricityPrice)}: ${csvNumber(
-    valueFromSelection(dashboard.electricityPrice, settings.presets.electricityPrice),
-  )} €/kWh`,
-  `Verbrauch ${selectedLabel(dashboard.consumption, settings.presets.consumption)}: ${csvNumber(
-    valueFromSelection(dashboard.consumption, settings.presets.consumption),
-  )} kWh/100 km`,
+): DashboardSummaryItem[] => [
+  { label: 'Ziel', value: `${csvNumber(result.targetSocPercent)} % (+${csvNumber(result.additionalSocPercent)})` },
+  {
+    label: 'Volumen',
+    value: `${selectedLabel(dashboard.chargeVolume, settings.presets.chargeVolume)} · ${csvNumber(result.chargeVolumeKwh)} kWh`,
+  },
+  {
+    label: 'Strom',
+    value: `${selectedLabel(dashboard.electricityPrice, settings.presets.electricityPrice)} · ${csvNumber(
+      valueFromSelection(dashboard.electricityPrice, settings.presets.electricityPrice),
+    )} €/kWh`,
+  },
+  {
+    label: 'Verbrauch',
+    value: `${selectedLabel(dashboard.consumption, settings.presets.consumption)} · ${csvNumber(
+      valueFromSelection(dashboard.consumption, settings.presets.consumption),
+    )} kWh/100 km`,
+  },
 ];
 
 export const savedProcessToCsv = (
@@ -64,13 +75,10 @@ export const savedProcessToCsv = (
     ['Ziel-Auswahl', dashboard.targetMode === 'target' ? `${dashboard.targetSocPercent} %` : 'individuell zusätzlich'],
     ['Ladevolumen-Auswahl', selectedLabel(dashboard.chargeVolume, settings.presets.chargeVolume)],
     ['Ladevolumen (kWh)', process.chargeVolumeKwh],
-    ['Ladeleistung-Auswahl', selectedLabel(dashboard.chargePower, settings.presets.chargePower)],
-    ['Ladeleistung (kW)', process.chargePowerKw],
     ['Strompreis-Auswahl', selectedLabel(dashboard.electricityPrice, settings.presets.electricityPrice)],
     ['Strompreis (EUR/kWh)', process.electricityPricePerKwh],
     ['Verbrauch-Auswahl', selectedLabel(dashboard.consumption, settings.presets.consumption)],
     ['Verbrauch (kWh/100 km)', process.consumptionKwh100Km],
-    ['Zeit bis voll (h)', process.timeToFullHours],
     ['Zusätzliche Reichweite (km)', process.addedRangeKm],
     ['Reichweite nach Laden (km)', process.rangeAfterChargeKm],
     ['Ladekosten (EUR)', process.chargeCostEuro],

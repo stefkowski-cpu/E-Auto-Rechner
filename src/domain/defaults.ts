@@ -13,12 +13,6 @@ export const defaultSettings: AppSettings = {
       makePreset('vol-ac22', '22 kWh', 22),
       makePreset('vol-dc77', '77 kWh', 77),
     ],
-    chargePower: [
-      makePreset('power-home', 'Zuhause', 1.6),
-      makePreset('power-ac11', 'AC 11', 11),
-      makePreset('power-ac22', 'AC 22', 22),
-      makePreset('power-dc77', 'DC 77', 77),
-    ],
     electricityPrice: [
       makePreset('price-grid', 'Netz', 0.3),
       makePreset('price-pv100', 'PV 100 %', 0.08),
@@ -46,11 +40,6 @@ export const defaultDashboardInputs: DashboardInputs = {
     mode: 'preset',
     presetId: 'vol-home',
     customValue: 10,
-  },
-  chargePower: {
-    mode: 'preset',
-    presetId: 'power-home',
-    customValue: 11,
   },
   electricityPrice: {
     mode: 'preset',

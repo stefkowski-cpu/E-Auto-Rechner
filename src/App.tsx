@@ -19,9 +19,10 @@ import type React from 'react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { calculateChargeResult, clamp, toSavedChargeProcess } from './domain/calculations';
 import { makeCsvFilename, savedProcessToCsv, selectedDashboardSummary } from './domain/csvExport';
+import type { DashboardSummaryItem } from './domain/csvExport';
 import { makePreset } from './domain/defaults';
 import { saveCsvFile } from './domain/fileSave';
-import { formatClockHours, formatCurrency, formatKm, formatKwh, formatPricePerKwh } from './domain/formatting';
+import { formatCurrency, formatKm, formatKwh, formatPricePerKwh } from './domain/formatting';
 import { loadSavedProcesses, loadState, resetStoredState, saveState } from './domain/storage';
 import { validateState } from './domain/validation';
 import type { AppSettings, AppState, DashboardInputs, PageView, Preset, PresetGroup, PresetSelection } from './types';
@@ -32,7 +33,6 @@ const targetOptions = [100, 90, 80, 70, 60, 50];
 
 const groupMeta: Record<PresetGroup, { title: string; unit: string }> = {
   chargeVolume: { title: 'Ladevolumen', unit: 'kWh' },
-  chargePower: { title: 'Ladeleistung', unit: 'kW' },
   electricityPrice: { title: 'Strompreis', unit: '€/kWh' },
   consumption: { title: 'Verbrauch', unit: 'kWh/100 km' },
 };
@@ -421,7 +421,6 @@ const DashboardPage = ({
       <ChargingSettingsSection
         settings={state.settings}
         dashboard={state.dashboard}
-        result={result}
         onPresetSelect={onPresetSelect}
         onCustomSelect={onCustomSelect}
       />
@@ -444,7 +443,7 @@ const StickyResults = ({
   onSave,
 }: {
   result: ReturnType<typeof calculateChargeResult>;
-  summary: string[];
+  summary: DashboardSummaryItem[];
   saveStatus: SaveStatus;
   saveMessage: string;
   resultsPinned: boolean;
@@ -461,14 +460,20 @@ const StickyResults = ({
       <Kpi label="Preis pro 100 km" value={formatCurrency(result.pricePer100KmEuro)} />
       <Kpi label="Ersparnis für Ladung" value={formatCurrency(result.savingForChargeEuro)} positive={result.savingForChargeEuro > 0} />
       <Kpi label="Ersparnis auf 100 km" value={formatCurrency(result.savingPer100KmEuro)} positive={result.savingPer100KmEuro > 0} />
-      <Kpi label="Zeit bis voll" value={formatClockHours(result.timeToFullHours)} />
       <Kpi label="Ladevolumen" value={formatKwh(result.chargeVolumeKwh)} />
     </div>
     <button className="save-button" type="button" disabled={saveStatus === 'saving'} onClick={onSave}>
       <Save aria-hidden="true" />
       {saveStatus === 'saving' ? 'Speichert...' : 'Vorgang speichern'}
     </button>
-    <p className="result-input-summary">{summary.join(' · ')}</p>
+    <div className="result-input-summary" aria-label="Gewählte Einstellungen">
+      {summary.map((item) => (
+        <span className="summary-tile" key={item.label}>
+          <small>{item.label}</small>
+          <strong>{item.value}</strong>
+        </span>
+      ))}
+    </div>
     <p className={`save-message ${saveStatus}`}>{saveMessage || 'Speichert den aktuellen Ladevorgang als CSV-Datei.'}</p>
   </section>
 );
@@ -561,20 +566,18 @@ const TargetChargeSection = ({
 const ChargingSettingsSection = ({
   settings,
   dashboard,
-  result,
   onPresetSelect,
   onCustomSelect,
 }: {
   settings: AppSettings;
   dashboard: DashboardInputs;
-  result: ReturnType<typeof calculateChargeResult>;
   onPresetSelect: (group: PresetGroup, presetId: string) => void;
   onCustomSelect: (group: PresetGroup, value: number) => void;
 }) => (
   <section className="wire-card">
     <SectionHeader number="3." title="Ladeeinstellungen" icon={<Zap aria-hidden="true" />} />
     <div className="preset-columns">
-      {(['chargeVolume', 'chargePower', 'electricityPrice'] as PresetGroup[]).map((group) => (
+      {(['chargeVolume', 'electricityPrice'] as PresetGroup[]).map((group) => (
         <PresetChoice
           key={group}
           group={group}
@@ -584,10 +587,6 @@ const ChargingSettingsSection = ({
           onCustomSelect={onCustomSelect}
         />
       ))}
-    </div>
-    <div className="time-row">
-      <span>Zeit bis voll</span>
-      <strong>{formatClockHours(result.timeToFullHours)}</strong>
     </div>
   </section>
 );
@@ -735,7 +734,6 @@ const SettingsPage = ({
 
     <PresetEditor group="consumption" icon={<Gauge aria-hidden="true" />} settings={state.settings} onChange={onPresetChange} onAdd={onPresetAdd} onDelete={onPresetDelete} />
     <PresetEditor group="chargeVolume" icon={<BatteryCharging aria-hidden="true" />} settings={state.settings} onChange={onPresetChange} onAdd={onPresetAdd} onDelete={onPresetDelete} />
-    <PresetEditor group="chargePower" icon={<Zap aria-hidden="true" />} settings={state.settings} onChange={onPresetChange} onAdd={onPresetAdd} onDelete={onPresetDelete} />
     <PresetEditor group="electricityPrice" icon={<Wallet aria-hidden="true" />} settings={state.settings} onChange={onPresetChange} onAdd={onPresetAdd} onDelete={onPresetDelete} />
 
     <button className="reset-card" type="button" onClick={onReset}>

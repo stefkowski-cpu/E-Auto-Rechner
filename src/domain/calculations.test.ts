@@ -31,7 +31,6 @@ describe('wireframe charge calculations', () => {
       currentSocPercent: 85,
       targetSocPercent: 90,
       chargeVolume: { mode: 'preset', presetId: 'vol-home', customValue: 10 },
-      chargePower: { mode: 'preset', presetId: 'power-home', customValue: 11 },
       electricityPrice: { mode: 'preset', presetId: 'price-grid', customValue: 0.4 },
       consumption: { mode: 'custom', presetId: 'consumption-normal', customValue: 15 },
     });
@@ -46,7 +45,6 @@ describe('wireframe charge calculations', () => {
     expect(result.pricePer100KmEuro).toBe(4.5);
     expect(result.savingPer100KmEuro).toBe(11.5);
     expect(result.savingForChargeEuro).toBe(1.27);
-    expect(result.timeToFullHours).toBe(2);
   });
 
   it('caps charge volume at target energy need', () => {
@@ -61,8 +59,8 @@ describe('wireframe charge calculations', () => {
   });
 
   it('resolves custom and preset values', () => {
-    expect(valueFromSelection({ mode: 'custom', presetId: 'x', customValue: 12 }, defaultSettings.presets.chargePower)).toBe(12);
-    expect(valueFromSelection({ mode: 'preset', presetId: 'power-ac22', customValue: 12 }, defaultSettings.presets.chargePower)).toBe(22);
+    expect(valueFromSelection({ mode: 'custom', presetId: 'x', customValue: 12 }, defaultSettings.presets.chargeVolume)).toBe(12);
+    expect(valueFromSelection({ mode: 'preset', presetId: 'vol-ac22', customValue: 12 }, defaultSettings.presets.chargeVolume)).toBe(22);
   });
 
   it('updates calculations immediately when selected preset settings change', () => {
@@ -116,9 +114,7 @@ describe('wireframe charge calculations', () => {
     const result = calculateChargeResult(defaultSettings, defaultDashboardInputs);
     const summary = selectedDashboardSummary(defaultSettings, defaultDashboardInputs, result);
 
-    expect(summary.join(' ')).toContain('Ziel');
-    expect(summary.join(' ')).toContain('Strom');
-    expect(summary.join(' ')).toContain('Verbrauch');
+    expect(summary.map((item) => item.label)).toEqual(['Ziel', 'Volumen', 'Strom', 'Verbrauch']);
   });
 });
 

@@ -29,12 +29,10 @@ export const validateState = (state: AppState): ValidationIssue[] => {
   }
 
   const consumption = valueFromSelection(dashboard.consumption, settings.presets.consumption);
-  const power = valueFromSelection(dashboard.chargePower, settings.presets.chargePower);
   const price = valueFromSelection(dashboard.electricityPrice, settings.presets.electricityPrice);
   const volume = valueFromSelection(dashboard.chargeVolume, settings.presets.chargeVolume);
 
   range(issues, 'consumption', consumption, 0.1, 80, 'Verbrauch');
-  range(issues, 'chargePower', power, 0.1, 350, 'Ladeleistung');
   range(issues, 'electricityPrice', price, 0, 5, 'Strompreis');
   range(issues, 'chargeVolume', volume, 0, 200, 'Ladevolumen');
 
