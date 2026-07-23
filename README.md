@@ -1,22 +1,22 @@
 # E-Auto-Rechner
 
-Mobile-first PWA zur Planung und Speicherung von Ladevorgaengen. Die App laeuft lokal im Browser, bleibt fuer GitHub Pages vorbereitet und nutzt keine Cloud-Datenbank.
+Mobile-first PWA zur Planung und Speicherung von Ladevorgängen. Die App läuft lokal im Browser, bleibt für GitHub Pages vorbereitet und nutzt keine Cloud-Datenbank.
 
 ## Funktionen
 
 - Dashboard nach mobilem Wireframe mit kompaktem Kopfbereich
-- Sticky-Ergebnisbereich mit KPIs fuer Reichweite, Kosten, Ersparnis, Ladezeit und Ladevolumen
-- Primaerer CTA `Vorgang speichern` mit Lade-, Erfolgs- und Fehlerzustand
-- Speicherung von Ladevorgaengen in IndexedDB
+- Sticky-Ergebnisbereich mit KPIs für Reichweite, Kosten, Ersparnis, Ladezeit und Ladevolumen
+- Primärer CTA `Vorgang speichern` mit Lade-, Erfolgs- und Fehlerzustand
+- Speicherung von Ladevorgängen in IndexedDB
 - Fahrzeugbereich mit Ladezustand, berechneter Akkuenergie, Reichweite und Kilometerstand
-- Ziel-Ladezustand ueber Prozent-Auswahl oder individuelle zusaetzliche Prozentpunkte
-- Ladeeinstellungen mit Presets und individuellen Werten fuer Ladevolumen, Ladeleistung und Strompreis
+- Ziel-Ladezustand über Prozent-Auswahl oder individuelle zusätzliche Prozentpunkte
+- Ladeeinstellungen mit Presets und individuellen Werten für Ladevolumen, Ladeleistung und Strompreis
 - Verbrauchsauswahl mit Presets und individuellem Wert
-- Einstellungsseite zum Bearbeiten, Hinzufuegen und Entfernen von Preset-Werten
-- Standardwerte wiederherstellen mit Bestaetigung
+- Einstellungsseite zum Bearbeiten, Hinzufügen und Entfernen von Preset-Werten
+- Standardwerte wiederherstellen mit Bestätigung
 - Persistente lokale Einstellungen und Dashboard-Eingaben
-- Bottom-Navigation fuer Dashboard und Einstellungen
-- PWA-Manifest und Service Worker fuer Offline-Nutzung nach dem ersten Laden
+- Bottom-Navigation für Dashboard und Einstellungen
+- PWA-Manifest und Service Worker für Offline-Nutzung nach dem ersten Laden
 
 ## Technik
 
@@ -25,8 +25,8 @@ Mobile-first PWA zur Planung und Speicherung von Ladevorgaengen. Die App laeuft 
 - Vite
 - Vitest
 - ESLint
-- Local Storage fuer Einstellungen und Eingaben
-- IndexedDB fuer gespeicherte Ladevorgaenge
+- Local Storage für Einstellungen und Eingaben
+- IndexedDB für gespeicherte Ladevorgänge
 - GitHub Actions Deployment nach GitHub Pages
 
 ## Entwicklung
@@ -36,7 +36,7 @@ npm install
 npm run dev
 ```
 
-## Pruefung
+## Prüfung
 
 ```bash
 npm run test
@@ -47,7 +47,7 @@ npm run build
 
 ## GitHub Pages
 
-Die Vite-Konfiguration verwendet `base: './'`, damit Assets unter der Projekt-URL von GitHub Pages geladen werden. Der Workflow `.github/workflows/deploy-pages.yml` baut `dist` und veroeffentlicht es ueber GitHub Pages.
+Die Vite-Konfiguration verwendet `base: './'`, damit Assets unter der Projekt-URL von GitHub Pages geladen werden. Der Workflow `.github/workflows/deploy-pages.yml` baut `dist` und veröffentlicht es über GitHub Pages.
 
 Erwartete Pages-URL:
 

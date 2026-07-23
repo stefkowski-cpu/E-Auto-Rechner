@@ -64,6 +64,24 @@ describe('wireframe charge calculations', () => {
     expect(valueFromSelection({ mode: 'preset', presetId: 'power-ac22', customValue: 12 }, defaultSettings.presets.chargePower)).toBe(22);
   });
 
+  it('updates calculations immediately when selected preset settings change', () => {
+    const settings = {
+      ...defaultSettings,
+      presets: {
+        ...defaultSettings.presets,
+        electricityPrice: defaultSettings.presets.electricityPrice.map((preset) =>
+          preset.id === 'price-grid' ? { ...preset, value: 0.5 } : preset,
+        ),
+      },
+    };
+    const result = calculateChargeResult(settings, {
+      ...defaultDashboardInputs,
+      electricityPrice: { mode: 'preset', presetId: 'price-grid', customValue: 0.3 },
+    });
+
+    expect(result.pricePer100KmEuro).toBe(8);
+  });
+
   it('rounds invalid values to safe zero', () => {
     expect(roundTo(Number.NaN)).toBe(0);
     expect(roundTo(Number.POSITIVE_INFINITY)).toBe(0);

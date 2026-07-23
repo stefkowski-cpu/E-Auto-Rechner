@@ -30,7 +30,7 @@ const targetOptions = [100, 90, 80, 70, 60, 50];
 const groupMeta: Record<PresetGroup, { title: string; unit: string }> = {
   chargeVolume: { title: 'Ladevolumen', unit: 'kWh' },
   chargePower: { title: 'Ladeleistung', unit: 'kW' },
-  electricityPrice: { title: 'Strompreis', unit: 'EUR/kWh' },
+  electricityPrice: { title: 'Strompreis', unit: '€/kWh' },
   consumption: { title: 'Verbrauch', unit: 'kWh/100 km' },
 };
 
@@ -112,6 +112,14 @@ const sanitizeSelection = (selection: PresetSelection, presets: Preset[]): Prese
   };
 };
 
+const displayValueForSelection = (selection: PresetSelection, presets: Preset[]): number => {
+  if (selection.mode === 'custom') {
+    return selection.customValue;
+  }
+
+  return presets.find((preset) => preset.id === selection.presetId)?.value ?? selection.customValue;
+};
+
 export const App = () => {
   const [state, setState] = useState<AppState>(() => loadState());
   const [view, setView] = useState<PageView>('dashboard');
@@ -137,14 +145,17 @@ export const App = () => {
   const patchSettings = (patch: Partial<AppSettings>) =>
     setState((current) => ({ ...current, settings: { ...current.settings, ...patch } }));
 
-  const setPresetSelection = (group: PresetGroup, presetId: string) =>
+  const setPresetSelection = (group: PresetGroup, presetId: string) => {
+    const presetValue = state.settings.presets[group].find((preset) => preset.id === presetId)?.value ?? state.dashboard[group].customValue;
     patchDashboard({
       [group]: {
         ...state.dashboard[group],
         mode: 'preset',
         presetId,
+        customValue: presetValue,
       },
     } as Partial<DashboardInputs>);
+  };
 
   const setCustomSelection = (group: PresetGroup, value: number) =>
     patchDashboard({
@@ -166,7 +177,7 @@ export const App = () => {
     const meta = groupMeta[group];
     const newPreset = makePreset(`${group}-${Date.now()}`, 'Neu', group === 'electricityPrice' ? 0.3 : 10);
     patchSettings({ presets: { ...state.settings.presets, [group]: [...state.settings.presets[group], newPreset] } });
-    setSaveMessage(`${meta.title}: Wert hinzugefuegt.`);
+    setSaveMessage(`${meta.title}: Wert hinzugefügt.`);
   };
 
   const deletePreset = (group: PresetGroup, presetId: string) => {
@@ -192,7 +203,7 @@ export const App = () => {
 
     if (issues.length > 0) {
       setSaveStatus('error');
-      setSaveMessage('Bitte pruefe zuerst die Eingaben.');
+      setSaveMessage('Bitte prüfe zuerst die Eingaben.');
       return;
     }
 
@@ -211,7 +222,7 @@ export const App = () => {
       window.setTimeout(() => setSaveStatus('idle'), 1800);
     } catch {
       setSaveStatus('error');
-      setSaveMessage('Speichern war nicht moeglich.');
+      setSaveMessage('Speichern war nicht möglich.');
     }
   };
 
@@ -289,7 +300,7 @@ const DashboardPage = ({
         <Car aria-hidden="true" />
         <h1>E-Auto-Rechner</h1>
       </div>
-      <button className="icon-action" type="button" aria-label="Einstellungen oeffnen" onClick={onSettings}>
+      <button className="icon-action" type="button" aria-label="Einstellungen öffnen" onClick={onSettings}>
         <Settings aria-hidden="true" />
       </button>
     </header>
@@ -341,11 +352,11 @@ const StickyResults = ({
       <b>Angeheftet</b>
     </div>
     <div className="kpi-grid">
-      <Kpi label="Zusaetzliche Reichweite" value={formatKm(result.addedRangeKm)} />
+      <Kpi label="Zusätzliche Reichweite" value={formatKm(result.addedRangeKm)} />
       <Kpi label="Reichweite nach Laden" value={formatKm(result.rangeAfterChargeKm)} />
       <Kpi label="Ladekosten" value={formatCurrency(result.chargeCostEuro)} />
       <Kpi label="Preis pro 100 km" value={formatCurrency(result.pricePer100KmEuro)} />
-      <Kpi label="Ersparnis fuer Ladung" value={formatCurrency(result.savingForChargeEuro)} positive={result.savingForChargeEuro > 0} />
+      <Kpi label="Ersparnis für Ladung" value={formatCurrency(result.savingForChargeEuro)} positive={result.savingForChargeEuro > 0} />
       <Kpi label="Ersparnis auf 100 km" value={formatCurrency(result.savingPer100KmEuro)} positive={result.savingPer100KmEuro > 0} />
       <Kpi label="Zeit bis voll" value={formatClockHours(result.timeToFullHours)} />
       <Kpi label="Ladevolumen" value={formatKwh(result.chargeVolumeKwh)} />
@@ -395,7 +406,7 @@ const VehicleSection = ({
       tone="orange"
       onChange={(value) => onChange({ odometerKm: Math.max(value, 0) })}
     />
-    <p className="subtle">Akkukapazitaet: {formatKwh(settings.batteryCapacityKwh)}</p>
+    <p className="subtle">Akkukapazität: {formatKwh(settings.batteryCapacityKwh)}</p>
   </section>
 );
 
@@ -411,13 +422,13 @@ const TargetChargeSection = ({
   <section className="wire-card">
     <SectionHeader number="2." title="Ziel-Ladezustand" icon={<Gauge aria-hidden="true" />} />
     <NumberField
-      label="Individuell zusaetzlich"
-      value={dashboard.additionalSocPercent}
+      label="Individuell zusätzlich"
+      value={dashboard.targetMode === 'target' ? result.additionalSocPercent : dashboard.additionalSocPercent}
       min={0}
       max={100}
       step={1}
       unit="%-Punkte"
-      tone="orange"
+      tone={dashboard.targetMode === 'additional' ? 'orange' : 'neutral'}
       onChange={(value) => onChange({ targetMode: 'additional', additionalSocPercent: clamp(value, 0, 100) })}
     />
     <div className="target-buttons">
@@ -426,12 +437,18 @@ const TargetChargeSection = ({
           key={target}
           label={`${target}%`}
           active={dashboard.targetMode === 'target' && dashboard.targetSocPercent === target}
-          onClick={() => onChange({ targetMode: 'target', targetSocPercent: target })}
+          onClick={() =>
+            onChange({
+              targetMode: 'target',
+              targetSocPercent: target,
+              additionalSocPercent: Math.max(target - dashboard.currentSocPercent, 0),
+            })
+          }
         />
       ))}
     </div>
     <div className="inline-kpis">
-      <Kpi label="Prozentpunkte zusaetzlich" value={`${result.additionalSocPercent.toLocaleString('de-DE')} %-Punkte`} />
+      <Kpi label="Prozentpunkte zusätzlich" value={`${result.additionalSocPercent.toLocaleString('de-DE')} %-Punkte`} />
       <Kpi label="Ladezustand SOLL entspricht" value={formatKwh(result.targetEnergyKwh)} />
     </div>
   </section>
@@ -486,12 +503,12 @@ const ConsumptionSection = ({
     <SectionHeader number="4." title="Verbrauch" icon={<CircleGauge aria-hidden="true" />} />
     <NumberField
       label="individuell"
-      value={dashboard.consumption.customValue}
+      value={displayValueForSelection(dashboard.consumption, settings.presets.consumption)}
       min={0.1}
       max={80}
       step={0.1}
       unit="kWh/100 km"
-      tone="orange"
+      tone={dashboard.consumption.mode === 'custom' ? 'orange' : 'neutral'}
       onChange={(value) => onCustomSelect('consumption', value)}
     />
     <div className="consumption-list">
@@ -526,6 +543,16 @@ const PresetChoice = ({
   return (
     <div className="preset-choice">
       <h3>{meta.title}</h3>
+      <NumberField
+        label="individuell"
+        value={displayValueForSelection(selection, settings.presets[group])}
+        min={0}
+        max={group === 'electricityPrice' ? 5 : 350}
+        step={group === 'electricityPrice' ? 0.01 : 0.1}
+        unit={meta.unit}
+        tone={selection.mode === 'custom' ? 'orange' : 'neutral'}
+        onChange={(value) => onCustomSelect(group, value)}
+      />
       {settings.presets[group].map((preset) => (
         <SelectionButton
           key={preset.id}
@@ -535,16 +562,6 @@ const PresetChoice = ({
           onClick={() => onPresetSelect(group, preset.id)}
         />
       ))}
-      <NumberField
-        label="individuell"
-        value={selection.customValue}
-        min={0}
-        max={group === 'electricityPrice' ? 5 : 350}
-        step={group === 'electricityPrice' ? 0.01 : 0.1}
-        unit={meta.unit}
-        tone="orange"
-        onChange={(value) => onCustomSelect(group, value)}
-      />
     </div>
   );
 };
@@ -570,7 +587,7 @@ const SettingsPage = ({
 }) => (
   <>
     <header className="settings-header">
-      <button className="back-button" type="button" aria-label="Zurueck zum Dashboard" onClick={onBack}>
+      <button className="back-button" type="button" aria-label="Zurück zum Dashboard" onClick={onBack}>
         <ArrowLeft aria-hidden="true" />
       </button>
       <div>
@@ -581,7 +598,7 @@ const SettingsPage = ({
 
     <section className="info-box">
       <Info aria-hidden="true" />
-      <p>Hier definierst du die Werte, die dir spaeter im Dashboard zur Auswahl stehen.</p>
+      <p>Hier definierst du die Werte, die dir später im Dashboard zur Auswahl stehen.</p>
     </section>
 
     <section className="settings-card">
@@ -591,7 +608,7 @@ const SettingsPage = ({
         <span><Edit3 aria-hidden="true" /> Bearbeiten</span>
       </div>
       <NumberField
-        label="Ladekapazitaet"
+        label="Ladekapazität"
         value={state.settings.batteryCapacityKwh}
         min={1}
         max={200}
@@ -606,7 +623,7 @@ const SettingsPage = ({
         min={0}
         max={5}
         step={0.01}
-        unit="EUR"
+        unit="€"
         tone="orange"
         onChange={(petrolPricePerLiter) => onSettingsChange({ petrolPricePerLiter })}
       />
@@ -621,7 +638,7 @@ const SettingsPage = ({
       <RotateCcw aria-hidden="true" />
       <span>
         <strong>Standardwerte wiederherstellen</strong>
-        <small>Setzt alle Werte auf die empfohlenen Standardwerte zurueck.</small>
+        <small>Setzt alle Werte auf die empfohlenen Standardwerte zurück.</small>
       </span>
     </button>
     {saveMessage ? <p className="save-message success">{saveMessage}</p> : null}
@@ -668,7 +685,7 @@ const PresetEditor = ({
             onChange={(event) => onChange(group, preset.id, { value: numberFromInput(event.target.value) })}
           />
           <span>{meta.unit}</span>
-          <button type="button" aria-label={`${preset.label} loeschen`} onClick={() => onDelete(group, preset.id)}>
+          <button type="button" aria-label={`${preset.label} löschen`} onClick={() => onDelete(group, preset.id)}>
             entfernen
           </button>
         </div>
@@ -678,7 +695,7 @@ const PresetEditor = ({
         <strong>aktiv</strong>
       </div>
       <button className="add-value" type="button" onClick={() => onAdd(group)}>
-        <Plus aria-hidden="true" /> Wert hinzufuegen
+        <Plus aria-hidden="true" /> Wert hinzufügen
       </button>
     </section>
   );

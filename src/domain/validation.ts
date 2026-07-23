@@ -3,7 +3,7 @@ import { normalizeTargetSoc, valueFromSelection } from './calculations';
 
 const range = (issues: ValidationIssue[], field: string, value: number, min: number, max: number, label: string) => {
   if (!Number.isFinite(value)) {
-    issues.push({ field: 'stored-data', message: `${label} ist keine gueltige Zahl.` });
+    issues.push({ field: 'stored-data', message: `${label} ist keine gültige Zahl.` });
     return;
   }
 
@@ -16,7 +16,7 @@ export const validateState = (state: AppState): ValidationIssue[] => {
   const issues: ValidationIssue[] = [];
   const { settings, dashboard } = state;
 
-  range(issues, 'batteryCapacityKwh', settings.batteryCapacityKwh, 1, 200, 'Ladekapazitaet');
+  range(issues, 'batteryCapacityKwh', settings.batteryCapacityKwh, 1, 200, 'Ladekapazität');
   range(issues, 'petrolPricePerLiter', settings.petrolPricePerLiter, 0, 5, 'Benzinpreis');
   range(issues, 'petrolConsumptionL100Km', settings.petrolConsumptionL100Km, 1, 25, 'Benzinverbrauch');
   range(issues, 'currentSocPercent', dashboard.currentSocPercent, 0, 100, 'Ladezustand IST');

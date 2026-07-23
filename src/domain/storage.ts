@@ -115,7 +115,7 @@ export const loadSavedProcesses = async (): Promise<SavedChargeProcess[]> => {
 
 export const saveChargeProcess = async (process: SavedChargeProcess): Promise<void> => {
   if (typeof indexedDB === 'undefined') {
-    throw new Error('IndexedDB ist in diesem Browser nicht verfuegbar.');
+    throw new Error('IndexedDB ist in diesem Browser nicht verfügbar.');
   }
 
   const db = await openDb();
