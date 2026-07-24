@@ -4,6 +4,7 @@ import type { AppSettings, ChargeResult, DashboardInputs, Preset, PresetSelectio
 export type DashboardSummaryItem = {
   label: string;
   value: string;
+  targetId: 'vehicle' | 'target' | 'charging' | 'consumption';
 };
 
 export const compactTimestamp = (date = new Date()): string => {
@@ -19,8 +20,12 @@ export const compactTimestamp = (date = new Date()): string => {
 
 export const makeCsvFilename = (date = new Date()): string => `KOna-Rechner_${compactTimestamp(date)}.csv`;
 
-const csvNumber = (value: number): string => {
+const csvNumber = (value: number, fractionDigits?: number): string => {
   const safeValue = Number.isFinite(value) ? value : 0;
+  if (fractionDigits !== undefined) {
+    return safeValue.toLocaleString('de-DE', { minimumFractionDigits: fractionDigits, maximumFractionDigits: fractionDigits });
+  }
+
   return String(safeValue).replace('.', ',');
 };
 
@@ -42,23 +47,28 @@ export const selectedDashboardSummary = (
   dashboard: DashboardInputs,
   result: ChargeResult,
 ): DashboardSummaryItem[] => [
-  { label: 'Ist', value: `${csvNumber(dashboard.currentSocPercent)} %` },
-  { label: 'Ziel', value: `${csvNumber(result.targetSocPercent)} % (+${csvNumber(result.additionalSocPercent)})` },
+  { label: 'Ist', value: `${csvNumber(dashboard.currentSocPercent)} %`, targetId: 'vehicle' },
+  { label: 'Ziel', value: `${csvNumber(result.targetSocPercent)} % (+${csvNumber(result.additionalSocPercent)})`, targetId: 'target' },
   {
     label: 'Volumen',
-    value: `${selectedLabel(dashboard.chargeVolume, settings.presets.chargeVolume)} · ${csvNumber(result.chargeVolumeKwh)} kWh`,
+    value: `${selectedLabel(dashboard.chargeVolume, settings.presets.chargeVolume)} · ${csvNumber(result.chargeVolumeKwh, 2)} kWh`,
+    targetId: 'charging',
   },
   {
     label: 'Strom',
     value: `${selectedLabel(dashboard.electricityPrice, settings.presets.electricityPrice)} · ${csvNumber(
       valueFromSelection(dashboard.electricityPrice, settings.presets.electricityPrice),
+      2,
     )} €/kWh`,
+    targetId: 'charging',
   },
   {
     label: 'Verbrauch',
     value: `${selectedLabel(dashboard.consumption, settings.presets.consumption)} · ${csvNumber(
       valueFromSelection(dashboard.consumption, settings.presets.consumption),
+      2,
     )} kWh/100 km`,
+    targetId: 'consumption',
   },
 ];
 
@@ -100,19 +110,19 @@ export const savedProcessToCsvRow = (
   csvNumber(process.additionalSocPercent),
   dashboard.targetMode === 'target' ? `${dashboard.targetSocPercent} %` : 'individuell zusätzlich',
   selectedLabel(dashboard.chargeVolume, settings.presets.chargeVolume),
-  csvNumber(process.chargeVolumeKwh),
-  csvNumber(process.chargeTimeHours),
+  csvNumber(process.chargeVolumeKwh, 2),
+  csvNumber(process.chargeTimeHours, 2),
   selectedLabel(dashboard.electricityPrice, settings.presets.electricityPrice),
-  csvNumber(process.electricityPricePerKwh),
+  csvNumber(process.electricityPricePerKwh, 2),
   selectedLabel(dashboard.consumption, settings.presets.consumption),
-  csvNumber(process.consumptionKwh100Km),
+  csvNumber(process.consumptionKwh100Km, 2),
   csvNumber(process.addedRangeKm),
   csvNumber(process.rangeAfterChargeKm),
-  csvNumber(process.chargeCostEuro),
-  csvNumber(process.pricePer100KmEuro),
-  csvNumber(result.combustionPricePer100KmEuro),
-  csvNumber(process.savingForChargeEuro),
-  csvNumber(process.savingPer100KmEuro),
+  csvNumber(process.chargeCostEuro, 2),
+  csvNumber(process.pricePer100KmEuro, 2),
+  csvNumber(result.combustionPricePer100KmEuro, 2),
+  csvNumber(process.savingForChargeEuro, 2),
+  csvNumber(process.savingPer100KmEuro, 2),
 ];
 
 export const csvRowsToDocument = (rows: string[][]): string =>

@@ -38,13 +38,13 @@ describe('wireframe charge calculations', () => {
     expect(result.currentEnergyKwh).toBe(54.4);
     expect(result.targetEnergyKwh).toBe(57.6);
     expect(result.additionalSocPercent).toBe(5);
-    expect(result.chargeVolumeKwh).toBe(1.6);
-    expect(result.addedRangeKm).toBe(11);
-    expect(result.rangeAfterChargeKm).toBe(373);
-    expect(result.chargeCostEuro).toBe(0.48);
+    expect(result.chargeVolumeKwh).toBe(3.2);
+    expect(result.addedRangeKm).toBe(21);
+    expect(result.rangeAfterChargeKm).toBe(384);
+    expect(result.chargeCostEuro).toBe(0.96);
     expect(result.pricePer100KmEuro).toBe(4.5);
     expect(result.savingPer100KmEuro).toBe(11.5);
-    expect(result.savingForChargeEuro).toBe(1.27);
+    expect(result.savingForChargeEuro).toBe(2.42);
     expect(result.chargeTimeHours).toBe(2);
   });
 

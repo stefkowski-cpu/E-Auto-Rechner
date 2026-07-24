@@ -203,6 +203,10 @@ const displayValueForSelection = (selection: PresetSelection, presets: Preset[])
   return presets.find((preset) => preset.id === selection.presetId)?.value ?? selection.customValue;
 };
 
+const scrollToDashboardSection = (targetId: DashboardSummaryItem['targetId']) => {
+  document.getElementById(`dashboard-${targetId}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+};
+
 export const App = () => {
   const [state, setState] = useState<AppState>(() => loadState());
   const [view, setView] = useState<PageView>('dashboard');
@@ -432,6 +436,7 @@ const DashboardPage = ({
       saveMessage={saveMessage}
       resultsPinned={resultsPinned}
       onSave={onSave}
+      onSummaryNavigate={scrollToDashboardSection}
     />
 
     {issues.length > 0 ? (
@@ -468,6 +473,7 @@ const StickyResults = ({
   saveMessage,
   resultsPinned,
   onSave,
+  onSummaryNavigate,
 }: {
   result: ReturnType<typeof calculateChargeResult>;
   summary: DashboardSummaryItem[];
@@ -475,6 +481,7 @@ const StickyResults = ({
   saveMessage: string;
   resultsPinned: boolean;
   onSave: () => void;
+  onSummaryNavigate: (targetId: DashboardSummaryItem['targetId']) => void;
 }) => (
   <section className={`sticky-results ${resultsPinned ? 'pinned' : 'unpinned'}`} aria-label="Ergebnisse">
     <div className="results-title">
@@ -506,10 +513,10 @@ const StickyResults = ({
     </button>
     <div className="result-input-summary" aria-label="Gewählte Einstellungen">
       {summary.map((item) => (
-        <span className="summary-tile" key={item.label}>
+        <button className="summary-tile" type="button" key={item.label} onClick={() => onSummaryNavigate(item.targetId)}>
           <small>{item.label}</small>
           <strong>{item.value}</strong>
-        </span>
+        </button>
       ))}
     </div>
     {saveMessage ? <p className={`save-message ${saveStatus}`}>{saveMessage}</p> : null}
@@ -527,7 +534,7 @@ const VehicleSection = ({
   result: ReturnType<typeof calculateChargeResult>;
   onChange: (patch: Partial<DashboardInputs>) => void;
 }) => (
-  <section className="wire-card">
+  <section className="wire-card" id="dashboard-vehicle">
     <SectionHeader number="1." title="Fahrzeug & aktueller Stand" icon={<Car aria-hidden="true" />} />
     <NumberField
       label="Ladezustand IST"
@@ -566,7 +573,7 @@ const TargetChargeSection = ({
   result: ReturnType<typeof calculateChargeResult>;
   onChange: (patch: Partial<DashboardInputs>) => void;
 }) => (
-  <section className="wire-card">
+  <section className="wire-card" id="dashboard-target">
     <SectionHeader number="2." title="Ziel-Ladezustand" icon={<Gauge aria-hidden="true" />} />
     <NumberField
       label="Individuell zusätzlich"
@@ -612,7 +619,7 @@ const ChargingSettingsSection = ({
   onPresetSelect: (group: PresetGroup, presetId: string) => void;
   onCustomSelect: (group: PresetGroup, value: number) => void;
 }) => (
-  <section className="wire-card">
+  <section className="wire-card" id="dashboard-charging">
     <SectionHeader number="3." title="Ladeeinstellungen" icon={<Zap aria-hidden="true" />} />
     <div className="preset-columns">
       {(['chargeVolume', 'electricityPrice'] as PresetGroup[]).map((group) => (
@@ -640,7 +647,7 @@ const ConsumptionSection = ({
   onPresetSelect: (group: PresetGroup, presetId: string) => void;
   onCustomSelect: (group: PresetGroup, value: number) => void;
 }) => (
-  <section className="wire-card">
+  <section className="wire-card" id="dashboard-consumption">
     <SectionHeader number="4." title="Verbrauch" icon={<CircleGauge aria-hidden="true" />} />
     <NumberField
       label="individuell"

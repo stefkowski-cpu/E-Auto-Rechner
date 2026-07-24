@@ -301,7 +301,14 @@ h2 {
   border: 1px solid var(--line);
   border-radius: 7px;
   background: var(--surface-soft);
+  color: inherit;
+  text-align: left;
   overflow: hidden;
+}
+
+.summary-tile:active {
+  border-color: var(--orange);
+  background: var(--orange-soft);
 }
 
 .summary-tile small,
@@ -351,6 +358,10 @@ h2 {
   border-radius: 10px;
   background: var(--surface);
   box-shadow: var(--shadow);
+}
+
+.wire-card {
+  scroll-margin-top: 12px;
 }
 
 .validation-box {

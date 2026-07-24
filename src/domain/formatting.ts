@@ -1,5 +1,5 @@
 export const formatKwh = (value: number): string =>
-  new Intl.NumberFormat('de-DE', { minimumFractionDigits: 0, maximumFractionDigits: 2 }).format(value) + ' kWh';
+  new Intl.NumberFormat('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(value) + ' kWh';
 
 export const formatPercent = (value: number): string =>
   new Intl.NumberFormat('de-DE', { maximumFractionDigits: 1 }).format(value) + ' %';
